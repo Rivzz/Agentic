@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Bash(git config:*)",
+      "Bash(git -C \"C:\\\\Users\\\\mtjan\\\\Documents\\\\Github\\\\Agentic\" log --oneline -10)",
+      "WebFetch(domain:queue-times.com)",
+      "WebFetch(domain:themeparks.github.io)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:api.themeparks.wiki)",
+      "WebFetch(domain:www.parksavers.com)"
+    ]
+  }
+}
