@@ -124,7 +124,20 @@ def save_data(park="disneyland", dtype="waits"):
 # Interactive menu
 # ---------------------------------------------------------------------------
 def interactive_menu():
+    mickey = [
+        "              ####   ####",
+        "             ###### ######",
+        "             ###### ######",
+        "              ###########",
+        "            ###############",
+        "            ###############",
+        "             #############",
+        "               #########",
+    ]
     print("=" * 56)
+    for line in mickey:
+        print(line)
+    print()
     print("  Disneyland Data Acquisition CLI")
     print("  Powered by Queue-Times.com & ThemeParks.wiki")
     print("=" * 56)

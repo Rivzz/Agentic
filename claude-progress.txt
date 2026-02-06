@@ -2,45 +2,38 @@
 Last updated: 2026-02-06
 
 ### Current State
-Project initialization is complete. The main deliverable from this session is
-a working CLI executable at src/disney_cli.py that serves as the user-facing
-interface for all Disneyland data acquisition tasks.
+Project has a working CLI with ASCII Mickey ears header. Two tasks completed,
+no planned tasks remaining in tasks.json.
 
-### What Was Done
-- Created .claude/scripts/init.sh which bootstraps the project structure
-  (data/raw/, src/) and generates the CLI executable.
-- Generated src/disney_cli.py with both interactive menu and CLI modes.
-  Supports: waits, schedule, live, children, closures, save.
-  Uses Queue-Times.com (park IDs 16/17) and ThemeParks.wiki APIs.
-  Python stdlib only, no pip dependencies.
-- Created tasks.json at project root tracking initialization as the first
-  (and currently only) task, marked as functional/passes.
-- All files validated: init.sh executes cleanly, CLI help output confirmed.
+### What Was Done This Session
+- Added ASCII Mickey ears silhouette to the interactive menu header
+  in both src/disney_cli.py and .claude/scripts/init.sh.
+- Used pure ASCII `#` characters (not Unicode blocks) for Windows
+  cp1252 terminal compatibility.
+- Validated: CLI help, interactive menu render, Python syntax check,
+  and init.sh embedded Python syntax all pass.
 
 ### Project Structure
-  .claude/scripts/init.sh      - Initialization script
-  .claude/skills/               - Skill definitions (disney-data, claude-progress)
-  .claude/hooks/                - Safety hook (user_prompt_submit.py)
-  src/disney_cli.py             - Main CLI executable
-  data/raw/YYYY/MM/DD/          - Data storage (created on first save)
-  tasks.json                    - Task tracker
-  claude-progress.txt           - This file
+  .claude/scripts/init.sh      - Initialization script (generates CLI)
+  .claude/skills/              - Skill definitions (disney-data, claude-progress)
+  .claude/hooks/               - Safety hook (user_prompt_submit.py)
+  src/disney_cli.py            - Main CLI executable
+  data/raw/YYYY/MM/DD/         - Data storage (created on first save)
+  tasks.json                   - Task tracker
+  claude-progress.txt          - This file
 
 ### Tasks Reference (tasks.json)
 1. [functional] Project initialization - PASSES
+2. [functional] Text Mickey ears on prompt - PASSES
 
 ### Next Steps
-- The CLI is ready but could benefit from additional commands such as
-  analysis modes (summary, peak-times, trends, crowd-level).
-- Consider adding a data collection scheduler or monitor capability
-  as described in the disney-monitor skill.
-- The crowd level formula (round(1 + 9*(avg_wait - 5)/(75 - 5)), clamped 1-10)
-  from MEMORY.md is not yet implemented in the CLI; this would be a
-  natural next task.
-- Add unit tests for the fetch functions.
+- No planned tasks remain in tasks.json. Suggested features (need approval):
+  - Analysis modes (summary, peak-times, trends, crowd-level)
+  - Data collection scheduler/monitor (disney-monitor skill)
+  - Crowd level formula implementation
+  - Unit tests for fetch functions
 
 ### Key Technical Notes
-- APIs require no authentication, ~5 min update frequency.
-- Data attribution required: "Powered by Queue-Times.com" and
-  "Powered by ThemeParks.wiki" for any public-facing output.
-- Park aliases: disneyland/dl map to same IDs; dca is separate.
+- APIs: no auth, ~5 min update frequency.
+- Python stdlib only, no pip dependencies.
+- Mickey ears art uses `#` chars in a list, printed line-by-line.
