@@ -16,6 +16,7 @@ Usage:
   python disney_cli.py live [park]      # fetch live ride/show data
   python disney_cli.py children [park]  # list all child entities
   python disney_cli.py closures [park]  # show currently closed rides
+  python disney_cli.py crowd-level [park] # current crowd level (1-10)
   python disney_cli.py save [park] [type] # fetch and save to data/raw/
 
 Parks: disneyland | dl | dca
@@ -94,6 +95,75 @@ def fetch_closures(park="disneyland"):
     ]
     return {"park": park, "timestamp": datetime.now().isoformat(), "closed_rides": closed, "count": len(closed)}
 
+def calculate_crowd_level(avg_wait):
+    """Calculate crowd level on a 1-10 scale from average wait time.
+
+    Formula: round(1 + 9 * (avg_wait - 5) / (75 - 5)), clamped to [1, 10].
+    - avg_wait <= 5 minutes  -> level 1 (empty)
+    - avg_wait ~40 minutes   -> level 6 (moderate)
+    - avg_wait >= 75 minutes -> level 10 (packed)
+    """
+    raw = 1 + 9 * (avg_wait - 5) / (75 - 5)
+    return max(1, min(10, round(raw)))
+
+def fetch_crowd_level(park="disneyland"):
+    """Fetch current wait times, compute average, and return crowd level with breakdown."""
+    data = fetch_wait_times(park)
+    all_waits = []
+    ride_details = []
+    for land in data.get("lands", []):
+        for ride in land.get("rides", []):
+            if ride.get("is_open"):
+                wait = ride.get("wait_time", 0)
+                all_waits.append(wait)
+                ride_details.append({"name": ride["name"], "wait_time": wait, "land": land["name"]})
+
+    if not all_waits:
+        return {
+            "park": park,
+            "timestamp": datetime.now().isoformat(),
+            "crowd_level": 1,
+            "avg_wait": 0,
+            "open_rides": 0,
+            "max_wait": 0,
+            "max_wait_ride": "N/A",
+            "label": "Empty (no open rides reporting waits)",
+            "rides": [],
+        }
+
+    avg_wait = sum(all_waits) / len(all_waits)
+    level = calculate_crowd_level(avg_wait)
+    max_wait = max(all_waits)
+    max_ride = next((r["name"] for r in ride_details if r["wait_time"] == max_wait), "Unknown")
+
+    labels = {
+        1: "Ghost Town",
+        2: "Very Light",
+        3: "Light",
+        4: "Below Average",
+        5: "Moderate",
+        6: "Above Average",
+        7: "Busy",
+        8: "Very Busy",
+        9: "Packed",
+        10: "Insane",
+    }
+
+    # Sort rides by wait time descending for the breakdown
+    ride_details.sort(key=lambda r: r["wait_time"], reverse=True)
+
+    return {
+        "park": park,
+        "timestamp": datetime.now().isoformat(),
+        "crowd_level": level,
+        "label": labels.get(level, "Unknown"),
+        "avg_wait": round(avg_wait, 1),
+        "open_rides": len(all_waits),
+        "max_wait": max_wait,
+        "max_wait_ride": max_ride,
+        "rides": ride_details,
+    }
+
 # ---------------------------------------------------------------------------
 # Save helper
 # ---------------------------------------------------------------------------
@@ -105,6 +175,7 @@ def save_data(park="disneyland", dtype="waits"):
         "live": fetch_live,
         "children": fetch_children,
         "closures": fetch_closures,
+        "crowd-level": fetch_crowd_level,
     }
     if dtype not in funcs:
         print(f"Unknown data type: {dtype}. Choose from: {', '.join(funcs)}", file=sys.stderr)
@@ -150,7 +221,8 @@ def interactive_menu():
     print("    3) live       - Live ride/show/restaurant status")
     print("    4) children   - List all park entities")
     print("    5) closures   - Currently closed rides")
-    print("    6) save       - Fetch and save data to disk")
+    print("    6) crowd-level - Current crowd level (1-10)")
+    print("    7) save       - Fetch and save data to disk")
     print("    q) quit")
     print()
 
@@ -165,7 +237,7 @@ def interactive_menu():
             print("Exiting.")
             break
 
-        cmd_map = {"1": "waits", "2": "schedule", "3": "live", "4": "children", "5": "closures", "6": "save"}
+        cmd_map = {"1": "waits", "2": "schedule", "3": "live", "4": "children", "5": "closures", "6": "crowd-level", "7": "save"}
         cmd = cmd_map.get(choice, choice)
 
         if cmd == "save":
@@ -183,9 +255,10 @@ def interactive_menu():
             "live": fetch_live,
             "children": fetch_children,
             "closures": fetch_closures,
+            "crowd-level": fetch_crowd_level,
         }
         if cmd not in funcs:
-            print("  Unknown command. Try a number 1-6 or a command name.")
+            print("  Unknown command. Try a number 1-7 or a command name.")
             continue
 
         park = input("  Park [disneyland]: ").strip() or "disneyland"
@@ -217,6 +290,7 @@ def main():
         "live": fetch_live,
         "children": fetch_children,
         "closures": fetch_closures,
+        "crowd-level": fetch_crowd_level,
     }
 
     if command == "help":

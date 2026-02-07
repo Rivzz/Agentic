@@ -2,16 +2,26 @@
 Last updated: 2026-02-06
 
 ### Current State
-Project has a working CLI with ASCII Mickey ears header. Two tasks completed,
-no planned tasks remaining in tasks.json.
+Project has a working CLI with ASCII Mickey ears header and crowd level
+calculation. Three tasks completed, no planned tasks remaining in tasks.json.
 
 ### What Was Done This Session
-- Added ASCII Mickey ears silhouette to the interactive menu header
-  in both src/disney_cli.py and .claude/scripts/init.sh.
-- Used pure ASCII `#` characters (not Unicode blocks) for Windows
-  cp1252 terminal compatibility.
-- Validated: CLI help, interactive menu render, Python syntax check,
-  and init.sh embedded Python syntax all pass.
+- Implemented crowd level formula: round(1 + 9 * (avg_wait - 5) / (75 - 5)),
+  clamped to 1-10 scale.
+- Added two new functions to src/disney_cli.py:
+  - calculate_crowd_level(avg_wait) -- pure formula, no I/O
+  - fetch_crowd_level(park) -- fetches wait times, computes crowd level,
+    returns JSON with level, label, avg_wait, open_rides, max_wait,
+    max_wait_ride, and per-ride breakdown sorted by wait time.
+- Registered "crowd-level" as menu option 6 (save moved to 7) in both
+  interactive menu and CLI command-line handler.
+- Added "crowd-level" to save_data so crowd level snapshots can be persisted
+  to data/raw/.
+- Mirrored all changes into .claude/scripts/init.sh embedded Python source.
+- Updated module docstring with crowd-level usage.
+- Validated: Python syntax, CLI help output, init.sh embedded syntax, and
+  unit tested formula with 9 edge cases (0, 5, 12.78, 20.56, 40, 50, 75,
+  100, -10) -- all pass.
 
 ### Project Structure
   .claude/scripts/init.sh      - Initialization script (generates CLI)
@@ -25,15 +35,18 @@ no planned tasks remaining in tasks.json.
 ### Tasks Reference (tasks.json)
 1. [functional] Project initialization - PASSES
 2. [functional] Text Mickey ears on prompt - PASSES
+3. [functional] Crowd level formula (1-10 scale) - PASSES
 
 ### Next Steps
 - No planned tasks remain in tasks.json. Suggested features (need approval):
-  - Analysis modes (summary, peak-times, trends, crowd-level)
+  - Analysis modes (summary, peak-times, trends)
   - Data collection scheduler/monitor (disney-monitor skill)
-  - Crowd level formula implementation
   - Unit tests for fetch functions
+  - Historical data comparison / trend graphing
 
 ### Key Technical Notes
 - APIs: no auth, ~5 min update frequency.
 - Python stdlib only, no pip dependencies.
+- Crowd level labels: 1=Ghost Town, 2=Very Light, 3=Light, 4=Below Average,
+  5=Moderate, 6=Above Average, 7=Busy, 8=Very Busy, 9=Packed, 10=Insane.
 - Mickey ears art uses `#` chars in a list, printed line-by-line.
