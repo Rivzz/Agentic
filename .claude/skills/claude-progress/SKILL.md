@@ -1,10 +1,6 @@
 ---
 name: claude-progress
 description: Understanding of contents of claude-progress.txt
-allowed-tools:
-  - Bash
-  - Read
-  - Write
 ---
 
 # Requirements

@@ -1,11 +1,6 @@
 ---
 name: disney-data
 description: Acquire raw Disneyland/DCA wait times and schedule data from free public APIs (Queue-Times.com + ThemeParks.wiki). Returns validated JSON. No auth, no dependencies beyond Python stdlib.
-argument-hint: "<park> <data-type> — park: disneyland|dl|dca — data-type: waits|schedule|live|children"
-allowed-tools:
-  - Bash
-  - Read
-  - Write
 ---
 
 # Disney Data Acquisition
