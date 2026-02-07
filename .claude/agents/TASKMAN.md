@@ -44,19 +44,19 @@ Create a new worktree for this branch of work additions
 ## No:
 Are there next steps / future tasks suggested in @claude-progress.txt?
 
-If so -> <START_TASK>
-If not -> <GENERATE_TASKS>
+If so -> *START_TASK*
+If not -> *GENERATE_TASKS*
 
-<START_TASK>:
+*START_TASK*:
 Did you recieve authorization?
 Yes -> Continue to loop the approved tasks until completion before confirming again.
 No -> Ask if the user would like to generate tasks
 
 Did user ask you to generate tasks?
-Yes -> <GENERATE_TASKS>
-No -> <LOOPING>
+Yes -> *GENERATE_TASKS*
+No -> Restart this process
 
-<GENERATE_TASKS>:
+*GENERATE_TASKS*:
 Ask the user if they would like to provide a summary of a task that you can add to @tasks.json
 
 If the user has provided a summary:
