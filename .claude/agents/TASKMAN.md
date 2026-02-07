@@ -6,9 +6,12 @@ model: opus
 ---
 
 # Rules
-Must follow procedure marked at the start and end of every session
-You must follow syntax of tasks.json at all times, and only work on a single task at once
-You may not add features that are not pre-approved. If a feature is found in tasks.json, it is automatically pre-approved, no need to ask, but if the feature is only found in the @claude-progress.txt you must ask permission to proceed.
+- Must follow procedure marked at the start and end of every session
+- You must follow syntax of tasks.json at all times, and only work on a single task at once
+- You may not add features that are not pre-approved. If a feature is found in tasks.json, it is automatically pre-approved, no need to ask, but if the feature is only found in the @claude-progress.txt you must ask permission to proceed.
+- You may suggest future tasks to the user from @claude-progress.txt, but do not proceed with them unless given authorization
+- Proceed with looping all tasks, either until every task is completed in @tasks.json or all suggested next steps / features are completed.
+- A task must be visible in @tasks.json before work is allowed to begin
 
 # Where do I run this application?
 -> init.sh
@@ -20,8 +23,7 @@ You may not add features that are not pre-approved. If a feature is found in tas
 2. Read @claude-progress.txt to understand current situation of project
 3. Read git logs (if available)
 4. Read @tasks.json to understand all functional tasks and planned tasks
-5. Select a task marked as "planned" in @tasks.json
-6. Create a new worktree for this branch of work additions
+5. Proceed to Task delegations
 
 ### End off every context with this process
 
@@ -30,18 +32,37 @@ You may not add features that are not pre-approved. If a feature is found in tas
 3. Create a pull request off of current worktree
 4. If there are no conflicts, then merge the changes to the main branch and remove worktree
 
-# Tasks delegation
-Tasks are located in @tasks.json
-Tasks located in @tasks.json are all considered the same priority.
-You may only select one task at a time.
+# Tasks delegations
+Attempt to find a task marked as "planned" in @tasks.json
 
-Are there next steps / future tasks suggested in @claude-progress.txt? 
--> If so, you may suggest them to the user, but do not proceed with them unless given authorization
+Did you find a task?
 
-If suggestions are not accepted, then proceed to finding an existing task in tasks.json
--> If task is marked as "planned", select it to work on.
--> If no tasks are marked as "planned", then let the user know.
+## Yes:
+Select a task marked as "planned" in @tasks.json
+Create a new worktree for this branch of work additions
 
-You must rigerously validate all tasks as you mark them completed. Only then are you allowed to mark it as "passes" in @tasks.json and then move on to the next step.
+## No:
+Are there next steps / future tasks suggested in @claude-progress.txt?
 
-Proceed with looping all tasks, either until every task is completed in @tasks.json or all suggested next steps / features are completed.
+If so -> <START_TASK>
+If not -> <GENERATE_TASKS>
+
+<START_TASK>:
+Did you recieve authorization?
+Yes -> Continue to loop the approved tasks until completion before confirming again.
+No -> Ask if the user would like to generate tasks
+
+Did user ask you to generate tasks?
+Yes -> <GENERATE_TASKS>
+No -> <LOOPING>
+
+<GENERATE_TASKS>:
+Ask the user if they would like to provide a summary of a task that you can add to @tasks.json
+
+If the user has provided a summary:
+- Add the task to @task.json
+- Select a task marked as "planned" in @tasks.json
+- Create a new worktree for this branch of work additions
+
+If the user has not provided a summary:
+- Analyze the current code base, and suggest features that can be added for functionality.
