@@ -2,32 +2,49 @@
 Last updated: 2026-02-06
 
 ### Current State
-Project has a working CLI with ASCII Mickey ears header and crowd level
-calculation. Three tasks completed, no planned tasks remaining in tasks.json.
+Project has a working CLI with ASCII Mickey ears header, crowd level
+calculation, optimal ride route planner, and non-ride attraction filtering.
+Five tasks completed.
 
 ### What Was Done This Session
-- Implemented crowd level formula: round(1 + 9 * (avg_wait - 5) / (75 - 5)),
-  clamped to 1-10 scale.
-- Added two new functions to src/disney_cli.py:
-  - calculate_crowd_level(avg_wait) -- pure formula, no I/O
-  - fetch_crowd_level(park) -- fetches wait times, computes crowd level,
-    returns JSON with level, label, avg_wait, open_rides, max_wait,
-    max_wait_ride, and per-ride breakdown sorted by wait time.
-- Registered "crowd-level" as menu option 6 (save moved to 7) in both
-  interactive menu and CLI command-line handler.
-- Added "crowd-level" to save_data so crowd level snapshots can be persisted
-  to data/raw/.
-- Mirrored all changes into .claude/scripts/init.sh embedded Python source.
-- Updated module docstring with crowd-level usage.
-- Validated: Python syntax, CLI help output, init.sh embedded syntax, and
-  unit tested formula with 9 edge cases (0, 5, 12.78, 20.56, 40, 50, 75,
-  100, -10) -- all pass.
+- Implemented non-ride attraction filter (Task 5) for the route planner.
+- Removed from PARK_RIDES static dictionary:
+  - King Arthur Carrousel (carousel)
+  - Mark Twain Riverboat (scenic experience)
+  - Storybook Land Canal Boats (scenic experience)
+- Added to PARK_RIDES static dictionary:
+  - Star Tours - The Adventures Continue (was missing, legitimate ride)
+  - Mickey & Minnie's Runaway Railway (was missing, legitimate ride)
+- Added EXCLUDED_ATTRACTIONS set (33 entries) covering:
+  - Carousels (King Arthur Carrousel, Jessie's Critter Carousel)
+  - Shows (Enchanted Tiki Room, Lincoln, PhilharMagic, Turtle Talk, etc.)
+  - Walkthroughs (Sleeping Beauty Castle, Treehouse, Pirate's Lair, etc.)
+  - Character meets (Royal Hall princesses, Mickey's House, Minnie's House)
+  - Transportation (Railroad, Monorail, Main Street Vehicles)
+  - Shooting galleries (Frontierland Shootin' Exposition)
+  - Playgrounds (Donald's Duck Pond, Goofy's How-to-Play Yard)
+  - Scenic experiences (Sailing Ship Columbia, Explorer Canoes)
+  - Tours/workshops (Bakery Tour, Sorcerer's Workshop, Animation Academy)
+  - Games (Games of Pixar Pier)
+- Added _EXCLUDED_SUFFIXES to filter "Single Rider" duplicate entries
+- Added filter logic in fetch_live_ride_data() to skip excluded attractions
+- Mirrored all changes to .claude/scripts/init.sh
+- Validated: syntax (CLI + init.sh), help output, 10 unit tests (all pass)
+
+### Previous Session
+- Implemented optimal ride route planner (Task 4).
+- Added static park data for both Disneyland and DCA:
+  - PARK_ZONES: walking time matrices between all park zones (36 DL + 28 DCA pairs)
+  - PARK_RIDES: 27 Disneyland + 17 DCA rides with zone, duration, tier metadata
+  - PARK_ENTRANCE: starting zone for each park
+- Added 11 new functions to src/disney_cli.py for route planning
+- Validated: syntax, help output, 180 unit tests (all pass)
 
 ### Project Structure
   .claude/scripts/init.sh      - Initialization script (generates CLI)
   .claude/skills/              - Skill definitions (disney-data, claude-progress)
   .claude/hooks/               - Safety hook (user_prompt_submit.py)
-  src/disney_cli.py            - Main CLI executable
+  src/disney_cli.py            - Main CLI executable (~930 lines)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
   tasks.json                   - Task tracker
   claude-progress.txt          - This file
@@ -36,17 +53,19 @@ calculation. Three tasks completed, no planned tasks remaining in tasks.json.
 1. [functional] Project initialization - PASSES
 2. [functional] Text Mickey ears on prompt - PASSES
 3. [functional] Crowd level formula (1-10 scale) - PASSES
-
-### Next Steps
-- No planned tasks remain in tasks.json. Suggested features (need approval):
-  - Analysis modes (summary, peak-times, trends)
-  - Data collection scheduler/monitor (disney-monitor skill)
-  - Unit tests for fetch functions
-  - Historical data comparison / trend graphing
+4. [functional] Optimal ride route planner - PASSES
+5. [functional] Filter non-ride attractions from plan-route - PASSES
 
 ### Key Technical Notes
 - APIs: no auth, ~5 min update frequency.
 - Python stdlib only, no pip dependencies.
-- Crowd level labels: 1=Ghost Town, 2=Very Light, 3=Light, 4=Below Average,
-  5=Moderate, 6=Above Average, 7=Busy, 8=Very Busy, 9=Packed, 10=Insane.
-- Mickey ears art uses `#` chars in a list, printed line-by-line.
+- Route planner uses nearest-neighbor greedy: minimizes (walk + wait) time,
+  must-rides get 0.3x score multiplier for strong preference.
+- Zone-based walking times (not per-ride matrix) for maintainability.
+- Unknown rides from API get defaults: 3 min duration, "small" tier, "unknown" zone.
+- Crowd level labels: 1=Ghost Town...10=Insane.
+- plan-route refreshes API data on every call for up-to-date predictions.
+- EXCLUDED_ATTRACTIONS (33 entries) filters carousels, shows, experiences,
+  walkthroughs, character meets, transportation, playgrounds, galleries,
+  shooting galleries, tours, and games from route planning.
+- _EXCLUDED_SUFFIXES filters "Single Rider" duplicate entries from APIs.

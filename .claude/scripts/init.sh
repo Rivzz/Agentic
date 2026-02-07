@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # init.sh - Disneyland Data Acquisition Interface Initializer
 # Creates an executable CLI that lets users perform data acquisition tasks
-# (wait times, ride closures, schedules, etc.) against Disneyland Resort APIs.
+# (wait times, ride closures, schedules, route planning, etc.) against
+# Disneyland Resort APIs.
 #
 # APIs used (no auth required):
 #   Queue-Times.com  - Disneyland=16, DCA=17
@@ -29,7 +30,8 @@ cat > "${PROJECT_ROOT}/src/disney_cli.py" << 'PYTHON_EOF'
 disney_cli.py - Disneyland Data Acquisition CLI
 
 Interactive and command-line interface for fetching wait times,
-ride closures, schedules, and live data from Disneyland Resort parks.
+ride closures, schedules, live data, and planning optimal routes
+for Disneyland Resort parks.
 
 Data sources (free, no auth):
   - Queue-Times.com   (wait times)
@@ -43,7 +45,14 @@ Usage:
   python disney_cli.py children [park]  # list all child entities
   python disney_cli.py closures [park]  # show currently closed rides
   python disney_cli.py crowd-level [park] # current crowd level (1-10)
+  python disney_cli.py plan-route [flags] # optimal ride route planner
   python disney_cli.py save [park] [type] # fetch and save to data/raw/
+
+Plan-route flags:
+  --park disneyland|dca   Park to plan for (default: disneyland)
+  --arrive HH:MM          Arrival time (default: 09:00)
+  --hours N               Hours at the park (default: 8)
+  --must-rides "R1,R2"    Comma-separated must-ride list (optional)
 
 Parks: disneyland | dl | dca
 """
@@ -52,7 +61,7 @@ import json
 import os
 import sys
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -64,6 +73,188 @@ THEMEPARKS_IDS = {
     "dca": "832fcd51-ea19-4e77-85c7-75d5843b127c",
 }
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "raw")
+
+# ---------------------------------------------------------------------------
+# Route planner — static park data
+# ---------------------------------------------------------------------------
+# Zone walking times in minutes (symmetric; looked up in both directions)
+PARK_ZONES = {
+    "disneyland": {
+        ("main_street", "adventureland"): 3,
+        ("main_street", "new_orleans"): 5,
+        ("main_street", "critter_country"): 7,
+        ("main_street", "galaxys_edge"): 8,
+        ("main_street", "frontierland"): 5,
+        ("main_street", "fantasyland"): 4,
+        ("main_street", "toontown"): 7,
+        ("main_street", "tomorrowland"): 3,
+        ("adventureland", "new_orleans"): 3,
+        ("adventureland", "critter_country"): 5,
+        ("adventureland", "galaxys_edge"): 6,
+        ("adventureland", "frontierland"): 4,
+        ("adventureland", "fantasyland"): 5,
+        ("adventureland", "toontown"): 8,
+        ("adventureland", "tomorrowland"): 5,
+        ("new_orleans", "critter_country"): 3,
+        ("new_orleans", "galaxys_edge"): 4,
+        ("new_orleans", "frontierland"): 3,
+        ("new_orleans", "fantasyland"): 5,
+        ("new_orleans", "toontown"): 8,
+        ("new_orleans", "tomorrowland"): 7,
+        ("critter_country", "galaxys_edge"): 2,
+        ("critter_country", "frontierland"): 4,
+        ("critter_country", "fantasyland"): 6,
+        ("critter_country", "toontown"): 9,
+        ("critter_country", "tomorrowland"): 8,
+        ("galaxys_edge", "frontierland"): 3,
+        ("galaxys_edge", "fantasyland"): 5,
+        ("galaxys_edge", "toontown"): 8,
+        ("galaxys_edge", "tomorrowland"): 9,
+        ("frontierland", "fantasyland"): 3,
+        ("frontierland", "toontown"): 6,
+        ("frontierland", "tomorrowland"): 6,
+        ("fantasyland", "toontown"): 3,
+        ("fantasyland", "tomorrowland"): 4,
+        ("toontown", "tomorrowland"): 5,
+    },
+    "dca": {
+        ("buena_vista_street", "hollywood_land"): 3,
+        ("buena_vista_street", "avengers_campus"): 5,
+        ("buena_vista_street", "cars_land"): 8,
+        ("buena_vista_street", "pacific_wharf"): 6,
+        ("buena_vista_street", "paradise_gardens"): 5,
+        ("buena_vista_street", "pixar_pier"): 7,
+        ("buena_vista_street", "grizzly_peak"): 4,
+        ("hollywood_land", "avengers_campus"): 3,
+        ("hollywood_land", "cars_land"): 7,
+        ("hollywood_land", "pacific_wharf"): 5,
+        ("hollywood_land", "paradise_gardens"): 5,
+        ("hollywood_land", "pixar_pier"): 6,
+        ("hollywood_land", "grizzly_peak"): 4,
+        ("avengers_campus", "cars_land"): 5,
+        ("avengers_campus", "pacific_wharf"): 4,
+        ("avengers_campus", "paradise_gardens"): 5,
+        ("avengers_campus", "pixar_pier"): 6,
+        ("avengers_campus", "grizzly_peak"): 5,
+        ("cars_land", "pacific_wharf"): 3,
+        ("cars_land", "paradise_gardens"): 5,
+        ("cars_land", "pixar_pier"): 6,
+        ("cars_land", "grizzly_peak"): 5,
+        ("pacific_wharf", "paradise_gardens"): 3,
+        ("pacific_wharf", "pixar_pier"): 4,
+        ("pacific_wharf", "grizzly_peak"): 3,
+        ("paradise_gardens", "pixar_pier"): 3,
+        ("paradise_gardens", "grizzly_peak"): 4,
+        ("pixar_pier", "grizzly_peak"): 5,
+    },
+}
+
+# Ride metadata: zone, duration (minutes on ride), tier (big/small)
+PARK_RIDES = {
+    "disneyland": {
+        "Space Mountain": {"zone": "tomorrowland", "duration": 5, "tier": "big"},
+        "Matterhorn Bobsleds": {"zone": "fantasyland", "duration": 4, "tier": "big"},
+        "Indiana Jones Adventure": {"zone": "adventureland", "duration": 4, "tier": "big"},
+        "Pirates of the Caribbean": {"zone": "new_orleans", "duration": 15, "tier": "big"},
+        "Haunted Mansion": {"zone": "new_orleans", "duration": 9, "tier": "big"},
+        "Tiana's Bayou Adventure": {"zone": "critter_country", "duration": 11, "tier": "big"},
+        "Big Thunder Mountain Railroad": {"zone": "frontierland", "duration": 4, "tier": "big"},
+        "Star Wars: Rise of the Resistance": {"zone": "galaxys_edge", "duration": 18, "tier": "big"},
+        "Millennium Falcon: Smugglers Run": {"zone": "galaxys_edge", "duration": 5, "tier": "big"},
+        "It's a Small World": {"zone": "fantasyland", "duration": 15, "tier": "small"},
+        "Peter Pan's Flight": {"zone": "fantasyland", "duration": 3, "tier": "small"},
+        "Mr. Toad's Wild Ride": {"zone": "fantasyland", "duration": 2, "tier": "small"},
+        "Alice in Wonderland": {"zone": "fantasyland", "duration": 4, "tier": "small"},
+        "Buzz Lightyear Astro Blasters": {"zone": "tomorrowland", "duration": 5, "tier": "small"},
+        "Astro Orbitor": {"zone": "tomorrowland", "duration": 2, "tier": "small"},
+        "Autopia": {"zone": "tomorrowland", "duration": 5, "tier": "small"},
+        "Finding Nemo Submarine Voyage": {"zone": "tomorrowland", "duration": 14, "tier": "small"},
+        "Jungle Cruise": {"zone": "adventureland", "duration": 8, "tier": "small"},
+        "Gadget's Go Coaster": {"zone": "toontown", "duration": 1, "tier": "small"},
+        "Roger Rabbit's Car Toon Spin": {"zone": "toontown", "duration": 4, "tier": "small"},
+        "Snow White's Enchanted Wish": {"zone": "fantasyland", "duration": 3, "tier": "small"},
+        "Pinocchio's Daring Journey": {"zone": "fantasyland", "duration": 3, "tier": "small"},
+        "Dumbo the Flying Elephant": {"zone": "fantasyland", "duration": 2, "tier": "small"},
+        "Mad Tea Party": {"zone": "fantasyland", "duration": 2, "tier": "small"},
+        "Casey Jr. Circus Train": {"zone": "fantasyland", "duration": 4, "tier": "small"},
+        "Star Tours - The Adventures Continue": {"zone": "tomorrowland", "duration": 5, "tier": "small"},
+        "Mickey & Minnie's Runaway Railway": {"zone": "toontown", "duration": 5, "tier": "big"},
+    },
+    "dca": {
+        "Guardians of the Galaxy - Mission: BREAKOUT!": {"zone": "hollywood_land", "duration": 3, "tier": "big"},
+        "WEB SLINGERS: A Spider-Man Adventure": {"zone": "avengers_campus", "duration": 5, "tier": "big"},
+        "Radiator Springs Racers": {"zone": "cars_land", "duration": 5, "tier": "big"},
+        "Incredicoaster": {"zone": "pixar_pier", "duration": 3, "tier": "big"},
+        "Grizzly River Run": {"zone": "grizzly_peak", "duration": 7, "tier": "big"},
+        "Soarin' Around the World": {"zone": "grizzly_peak", "duration": 5, "tier": "big"},
+        "Monsters, Inc. Mike & Sulley to the Rescue!": {"zone": "hollywood_land", "duration": 5, "tier": "small"},
+        "Mater's Junkyard Jamboree": {"zone": "cars_land", "duration": 2, "tier": "small"},
+        "Luigi's Rollickin' Roadsters": {"zone": "cars_land", "duration": 2, "tier": "small"},
+        "Toy Story Midway Mania!": {"zone": "pixar_pier", "duration": 6, "tier": "small"},
+        "Inside Out Emotional Whirlwind": {"zone": "pixar_pier", "duration": 2, "tier": "small"},
+        "Goofy's Sky School": {"zone": "paradise_gardens", "duration": 2, "tier": "small"},
+        "Silly Symphony Swings": {"zone": "paradise_gardens", "duration": 3, "tier": "small"},
+        "Golden Zephyr": {"zone": "paradise_gardens", "duration": 3, "tier": "small"},
+        "Jumpin' Jellyfish": {"zone": "pixar_pier", "duration": 2, "tier": "small"},
+        "Little Mermaid - Ariel's Undersea Adventure": {"zone": "paradise_gardens", "duration": 6, "tier": "small"},
+        "Pixar Pal-A-Round": {"zone": "pixar_pier", "duration": 8, "tier": "small"},
+    },
+}
+
+PARK_ENTRANCE = {"disneyland": "main_street", "dl": "main_street", "dca": "buena_vista_street"}
+
+# Attractions excluded from route planning — carousels, shows, experiences,
+# walkthroughs, character meets, transportation, playgrounds, galleries, tours.
+# These are returned by the Queue-Times API but are not traditional rides.
+EXCLUDED_ATTRACTIONS = {
+    # --- Disneyland: Carousels ---
+    "King Arthur Carrousel",
+    # --- Disneyland: Shows ---
+    "Walt Disney's Enchanted Tiki Room",
+    "Great Moments with Mr. Lincoln",
+    "Main Street Cinema",
+    "Opera House - Walt Disney - A Magical Life",
+    "Walt Disney - A Magical Life",
+    # --- Disneyland: Walkthroughs / Experiences ---
+    "Adventureland Treehouse inspired by Walt Disney\u2019s Swiss Family Robinson",
+    "Sleeping Beauty Castle Walkthrough",
+    "Pirate's Lair on Tom Sawyer Island",
+    "The Disney Gallery",
+    # --- Disneyland: Character Meets ---
+    "Meet Disney Princesses at Royal Hall",
+    "Mickey's House and Meet Mickey Mouse",
+    "Minnie's House",
+    # --- Disneyland: Transportation ---
+    "Disneyland Railroad",
+    "Disneyland Monorail",
+    "Main Street Vehicles",
+    # --- Disneyland: Shooting Galleries ---
+    "Frontierland Shootin' Exposition",
+    # --- Disneyland: Playgrounds ---
+    "Donald's Duck Pond",
+    "Goofy's How-to-Play Yard",
+    # --- Disneyland: Scenic Experiences ---
+    "Sailing Ship Columbia",
+    "Mark Twain Riverboat",
+    "Storybook Land Canal Boats",
+    "Davy Crockett's Explorer Canoes",
+    # --- DCA: Carousels ---
+    "Jessie's Critter Carousel",
+    # --- DCA: Shows ---
+    "Mickey's PhilharMagic",
+    "Turtle Talk with Crush",
+    "Animation Academy",
+    "World of Color Happiness!",
+    "World of Color",
+    # --- DCA: Experiences / Walkthroughs ---
+    "Sorcerer's Workshop",
+    "Redwood Creek Challenge Trail",
+    "The Bakery Tour",
+    "Games of Pixar Pier",
+}
+
+# Suffixes/patterns that indicate non-ride entries from the API
+_EXCLUDED_SUFFIXES = ("Single Rider",)
 
 # ---------------------------------------------------------------------------
 # Core fetch helper
@@ -191,6 +382,378 @@ def fetch_crowd_level(park="disneyland"):
     }
 
 # ---------------------------------------------------------------------------
+# Route planner — functions
+# ---------------------------------------------------------------------------
+def _normalize_ride_name(name):
+    """Lowercase, strip punctuation for fuzzy matching."""
+    return (
+        name.lower().strip()
+        .replace("\u2019", "").replace("'", "").replace('"', "")
+        .replace(":", "").replace("-", " ").replace("  ", " ")
+    )
+
+def _match_ride_name(api_name, park_rides):
+    """Match an API ride name to a known ride in our static data."""
+    if api_name in park_rides:
+        return api_name
+    norm = _normalize_ride_name(api_name)
+    for known in park_rides:
+        if _normalize_ride_name(known) == norm:
+            return known
+    for known in park_rides:
+        kn = _normalize_ride_name(known)
+        if kn in norm or norm in kn:
+            return known
+    return None
+
+def _zone_walk_time(park, zone_a, zone_b):
+    """Get walking time in minutes between two zones in a park."""
+    if zone_a == zone_b:
+        return 2
+    park_key = "disneyland" if park in ("disneyland", "dl") else park
+    zones = PARK_ZONES.get(park_key, {})
+    return zones.get((zone_a, zone_b), zones.get((zone_b, zone_a), 8))
+
+def fetch_live_ride_data(park="disneyland"):
+    """Fetch and merge ride data from Queue-Times and ThemeParks.wiki APIs.
+
+    Returns a list of dicts with: name, wait_time, is_open, duration, zone, tier, land.
+    """
+    park_key = "disneyland" if park in ("disneyland", "dl") else park
+    rides_meta = PARK_RIDES.get(park_key, {})
+
+    # Fetch from Queue-Times (primary source for wait times)
+    qt_data = fetch_wait_times(park)
+
+    # Fetch from ThemeParks.wiki (for additional status info)
+    try:
+        live_data = fetch_live(park)
+        wiki_status = {}
+        for e in live_data.get("liveData", []):
+            if e.get("entityType") in ("ATTRACTION", "RIDE"):
+                wiki_status[e["name"]] = {
+                    "status": e.get("status", "OPERATING"),
+                    "wait": e.get("queue", {}).get("STANDBY", {}).get("waitTime"),
+                }
+    except Exception:
+        wiki_status = {}
+
+    rides = []
+    for land in qt_data.get("lands", []):
+        for ride in land.get("rides", []):
+            name = ride["name"]
+
+            # Filter out carousels, shows, experiences, and other non-rides
+            if name in EXCLUDED_ATTRACTIONS:
+                continue
+            if any(name.endswith(suffix) for suffix in _EXCLUDED_SUFFIXES):
+                continue
+
+            matched = _match_ride_name(name, rides_meta)
+            meta = rides_meta.get(matched, {}) if matched else {}
+
+            # Check wiki status for closure override
+            wiki = wiki_status.get(name, {})
+            is_open = ride.get("is_open", False)
+            if wiki.get("status") == "CLOSED":
+                is_open = False
+
+            rides.append({
+                "name": name,
+                "wait_time": ride.get("wait_time", 0),
+                "is_open": is_open,
+                "duration": meta.get("duration", 3),
+                "zone": meta.get("zone", "unknown"),
+                "tier": meta.get("tier", "small"),
+                "land": land.get("name", "Unknown"),
+            })
+
+    return rides
+
+def filter_closed_rides(rides):
+    """Remove closed rides, return (open_rides, closed_names)."""
+    open_rides = [r for r in rides if r["is_open"]]
+    closed = [r["name"] for r in rides if not r["is_open"]]
+    return open_rides, closed
+
+def select_rides(open_rides, must_rides=None):
+    """Select rides to visit. Uses must-ride list or auto-generates a balanced mix.
+
+    Returns (ordered_candidates, warnings).
+    Must-rides are placed first; remaining open rides fill the rest.
+    """
+    if must_rides:
+        selected = []
+        warnings = []
+        for mr in must_rides:
+            found = None
+            mr_norm = _normalize_ride_name(mr)
+            for r in open_rides:
+                if r["name"].lower() == mr.lower().strip():
+                    found = r
+                    break
+                if _normalize_ride_name(r["name"]) == mr_norm:
+                    found = r
+                    break
+            if not found:
+                for r in open_rides:
+                    if mr.lower().strip() in r["name"].lower() or r["name"].lower() in mr.lower().strip():
+                        found = r
+                        break
+            if found:
+                if found not in selected:
+                    found["must_ride"] = True
+                    selected.append(found)
+            else:
+                warnings.append(f"'{mr}' is closed or not found")
+                for r in open_rides:
+                    if r["tier"] == "big" and r not in selected:
+                        r["substituted_for"] = mr
+                        selected.append(r)
+                        warnings.append(f"  -> Substituted: {r['name']}")
+                        break
+        remaining = [r for r in open_rides if r not in selected]
+        remaining.sort(key=lambda r: (0 if r["tier"] == "big" else 1, r["wait_time"]))
+        selected.extend(remaining)
+        return selected, warnings
+
+    # Auto-select: balanced mix of big (60%) and small (40%)
+    big = [r for r in open_rides if r["tier"] == "big"]
+    small = [r for r in open_rides if r["tier"] == "small"]
+    big.sort(key=lambda r: r["wait_time"])
+    small.sort(key=lambda r: r["wait_time"])
+    selected = []
+    bi, si = 0, 0
+    while bi < len(big) or si < len(small):
+        if bi < len(big):
+            selected.append(big[bi]); bi += 1
+        if bi < len(big):
+            selected.append(big[bi]); bi += 1
+        if si < len(small):
+            selected.append(small[si]); si += 1
+        if bi < len(big):
+            selected.append(big[bi]); bi += 1
+        if si < len(small):
+            selected.append(small[si]); si += 1
+    return selected, []
+
+def calculate_route(candidates, park, arrive_str, duration_hours):
+    """Order rides using nearest-neighbor greedy to minimize walk+wait time.
+
+    Returns ordered list of stop dicts with timing info.
+    """
+    park_key = "disneyland" if park in ("disneyland", "dl") else park
+    entrance = PARK_ENTRANCE.get(park, PARK_ENTRANCE.get(park_key, "main_street"))
+
+    try:
+        today = datetime.now().strftime("%Y-%m-%d")
+        current_time = datetime.strptime(f"{today} {arrive_str}", "%Y-%m-%d %H:%M")
+    except ValueError:
+        current_time = datetime.now()
+
+    end_time = current_time + timedelta(hours=duration_hours)
+    current_zone = entrance
+    route = []
+    remaining = list(candidates)
+
+    while remaining and current_time < end_time:
+        best = None
+        best_score = float("inf")
+
+        for ride in remaining:
+            walk = _zone_walk_time(park_key, current_zone, ride["zone"])
+            wait = ride["wait_time"]
+            dur = ride["duration"]
+            total = walk + wait + dur
+            finish = current_time + timedelta(minutes=total)
+            if finish > end_time:
+                continue
+            score = walk + wait
+            if ride.get("must_ride"):
+                score *= 0.3
+            if score < best_score:
+                best_score = score
+                best = ride
+
+        if best is None:
+            break
+
+        walk = _zone_walk_time(park_key, current_zone, best["zone"])
+        arrive_at = current_time + timedelta(minutes=walk)
+        board_at = arrive_at + timedelta(minutes=best["wait_time"])
+        finish_at = board_at + timedelta(minutes=best["duration"])
+
+        route.append({
+            "stop": len(route) + 1,
+            "name": best["name"],
+            "tier": best["tier"],
+            "land": best.get("land", ""),
+            "walk_min": walk,
+            "wait_min": best["wait_time"],
+            "ride_min": best["duration"],
+            "arrive_at": arrive_at.strftime("%I:%M %p"),
+            "board_at": board_at.strftime("%I:%M %p"),
+            "finish_at": finish_at.strftime("%I:%M %p"),
+            "is_must_ride": best.get("must_ride", False),
+            "substituted_for": best.get("substituted_for"),
+        })
+
+        current_time = finish_at
+        current_zone = best["zone"]
+        remaining.remove(best)
+
+    return route
+
+def build_itinerary(route, park, arrive_str, duration_hours):
+    """Package route into a full itinerary result with summary stats."""
+    total_walk = sum(s["walk_min"] for s in route)
+    total_wait = sum(s["wait_min"] for s in route)
+    total_ride = sum(s["ride_min"] for s in route)
+    return {
+        "stops": route,
+        "summary": {
+            "total_rides": len(route),
+            "total_walk_min": total_walk,
+            "total_wait_min": total_wait,
+            "total_ride_min": total_ride,
+            "total_min_used": total_walk + total_wait + total_ride,
+            "duration_hours": duration_hours,
+        },
+    }
+
+def format_itinerary(itinerary, crowd=None):
+    """Format itinerary as a readable table string for display."""
+    lines = [""]
+    lines.append("  #  | Ride                                     | Walk | Wait | Ride | Time")
+    lines.append("  ---|------------------------------------------|------|------|------|---------------")
+    for s in itinerary["stops"]:
+        tag = " *" if s.get("is_must_ride") else ""
+        sub = f" (sub for {s['substituted_for']})" if s.get("substituted_for") else ""
+        name = f"{s['name']}{tag}{sub}"
+        if len(name) > 40:
+            name = name[:37] + "..."
+        lines.append(
+            f"  {s['stop']:>2} | {name:<40} | {s['walk_min']:>3}m | {s['wait_min']:>3}m | {s['ride_min']:>3}m | {s['arrive_at']}-{s['finish_at']}"
+        )
+    lines.append("  ---|------------------------------------------|------|------|------|---------------")
+    sm = itinerary["summary"]
+    lines.append(f"  Total rides: {sm['total_rides']}")
+    lines.append(f"  Walk: {sm['total_walk_min']}m | Wait: {sm['total_wait_min']}m | Ride: {sm['total_ride_min']}m")
+    hours = sm["total_min_used"] // 60
+    mins = sm["total_min_used"] % 60
+    lines.append(f"  Time used: {hours}h {mins:02d}m of {sm['duration_hours']}h 00m")
+    if crowd:
+        lines.append(f"  Crowd Level: {crowd.get('crowd_level', '?')}/10 ({crowd.get('label', '?')})")
+    lines.append("")
+    if any(s.get("is_must_ride") for s in itinerary["stops"]):
+        lines.append("  * = must-ride")
+    return "\n".join(lines)
+
+def _get_park_closing(park):
+    """Fetch today's park closing time as a naive local datetime, or None."""
+    try:
+        sched = fetch_schedule(park)
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        for entry in sched.get("schedule", []):
+            if entry.get("date") == today_str and entry.get("type") == "OPERATING":
+                close_str = entry.get("closingTime", "")
+                if not close_str:
+                    continue
+                close_str = close_str.replace("Z", "+00:00")
+                dt = datetime.fromisoformat(close_str)
+                if dt.tzinfo is not None:
+                    return datetime.fromtimestamp(dt.timestamp())
+                return dt
+    except Exception:
+        pass
+    return None
+
+def plan_route(park="disneyland", arrive_time="09:00", duration_hours=8, must_rides=None):
+    """Orchestrate route planning: fetch data, select rides, optimize, build itinerary."""
+    timestamp = datetime.now().isoformat()
+
+    # Parse arrival time
+    try:
+        today = datetime.now().strftime("%Y-%m-%d")
+        arrive_dt = datetime.strptime(f"{today} {arrive_time}", "%Y-%m-%d %H:%M")
+    except ValueError:
+        arrive_dt = datetime.now()
+
+    # Edge case 1: Cap visit duration at park closing time
+    effective_hours = duration_hours
+    park_hours_warnings = []
+    closing_dt = _get_park_closing(park)
+    if closing_dt:
+        if arrive_dt >= closing_dt:
+            return {
+                "error": (
+                    f"Park closes at {closing_dt.strftime('%I:%M %p')} — "
+                    f"arrival at {arrive_time} is too late."
+                ),
+                "timestamp": timestamp,
+            }
+        planned_end = arrive_dt + timedelta(hours=duration_hours)
+        if planned_end > closing_dt:
+            effective_hours = max(0, (closing_dt - arrive_dt).total_seconds() / 3600)
+            park_hours_warnings.append(
+                f"Park closes at {closing_dt.strftime('%I:%M %p')}. "
+                f"Visit capped to {effective_hours:.1f}h (requested {duration_hours}h)."
+            )
+
+    # Fetch live data (refreshed on every call)
+    all_rides = fetch_live_ride_data(park)
+    open_rides, closed = filter_closed_rides(all_rides)
+
+    if not open_rides:
+        return {"error": "No open rides found", "closed_rides": closed, "timestamp": timestamp}
+
+    candidates, warnings = select_rides(open_rides, must_rides)
+    route = calculate_route(candidates, park, arrive_time, effective_hours)
+    itinerary = build_itinerary(route, park, arrive_time, effective_hours)
+
+    # Edge case 2: Warn about must-rides that couldn't fit in the time window
+    if must_rides:
+        routed_names_lower = {s["name"].lower() for s in route}
+        park_key = "disneyland" if park in ("disneyland", "dl") else park
+        for c in candidates:
+            if not c.get("must_ride"):
+                continue
+            if c["name"].lower() not in routed_names_lower:
+                walk_est = _zone_walk_time(
+                    park_key,
+                    PARK_ENTRANCE.get(park, "main_street"),
+                    c["zone"],
+                )
+                total_needed = walk_est + c["wait_time"] + c["duration"]
+                warnings.append(
+                    f"Must-ride '{c['name']}' ({c['wait_time']}m wait, "
+                    f"~{total_needed}m total) could not fit in the remaining time."
+                )
+
+    # Merge park-hours warnings first, then ride-selection warnings
+    all_warnings = park_hours_warnings + warnings
+
+    try:
+        crowd = fetch_crowd_level(park)
+    except Exception:
+        crowd = None
+
+    return {
+        "park": park,
+        "arrive_time": arrive_time,
+        "duration_hours": duration_hours,
+        "effective_hours": round(effective_hours, 1),
+        "park_closing": closing_dt.strftime("%I:%M %p") if closing_dt else None,
+        "timestamp": timestamp,
+        "data_source_note": "Wait times refreshed at query time. Re-run for updated predictions.",
+        "must_rides_requested": must_rides or [],
+        "warnings": all_warnings,
+        "closed_rides": closed,
+        "crowd": crowd,
+        "itinerary": itinerary,
+    }
+
+# ---------------------------------------------------------------------------
 # Save helper
 # ---------------------------------------------------------------------------
 def save_data(park="disneyland", dtype="waits"):
@@ -202,6 +765,7 @@ def save_data(park="disneyland", dtype="waits"):
         "children": fetch_children,
         "closures": fetch_closures,
         "crowd-level": fetch_crowd_level,
+        "plan-route": lambda p: plan_route(p),
     }
     if dtype not in funcs:
         print(f"Unknown data type: {dtype}. Choose from: {', '.join(funcs)}", file=sys.stderr)
@@ -242,13 +806,14 @@ def interactive_menu():
     print("  Parks:  disneyland (dl)  |  dca")
     print()
     print("  Commands:")
-    print("    1) waits      - Current ride wait times")
-    print("    2) schedule   - Park operating schedule")
-    print("    3) live       - Live ride/show/restaurant status")
-    print("    4) children   - List all park entities")
-    print("    5) closures   - Currently closed rides")
+    print("    1) waits       - Current ride wait times")
+    print("    2) schedule    - Park operating schedule")
+    print("    3) live        - Live ride/show/restaurant status")
+    print("    4) children    - List all park entities")
+    print("    5) closures    - Currently closed rides")
     print("    6) crowd-level - Current crowd level (1-10)")
-    print("    7) save       - Fetch and save data to disk")
+    print("    7) plan-route  - Optimal ride route planner")
+    print("    8) save        - Fetch and save data to disk")
     print("    q) quit")
     print()
 
@@ -263,8 +828,33 @@ def interactive_menu():
             print("Exiting.")
             break
 
-        cmd_map = {"1": "waits", "2": "schedule", "3": "live", "4": "children", "5": "closures", "6": "crowd-level", "7": "save"}
+        cmd_map = {
+            "1": "waits", "2": "schedule", "3": "live", "4": "children",
+            "5": "closures", "6": "crowd-level", "7": "plan-route", "8": "save",
+        }
         cmd = cmd_map.get(choice, choice)
+
+        if cmd == "plan-route":
+            park = input("  Park [disneyland]: ").strip() or "disneyland"
+            arrive = input("  Arrive time HH:MM [09:00]: ").strip() or "09:00"
+            hours_str = input("  Hours at park [8]: ").strip() or "8"
+            must_str = input("  Must-ride list (comma-separated, or Enter to skip): ").strip()
+            must_list = [r.strip() for r in must_str.split(",") if r.strip()] if must_str else None
+            try:
+                result = plan_route(park, arrive, float(hours_str), must_list)
+                if "error" in result:
+                    print(f"  {result['error']}")
+                else:
+                    print(format_itinerary(result["itinerary"], result.get("crowd")))
+                    if result.get("warnings"):
+                        for w in result["warnings"]:
+                            print(f"  Warning: {w}")
+                    if result.get("closed_rides"):
+                        print(f"  ({len(result['closed_rides'])} rides currently closed)")
+                    print(f"  Data fetched: {result['timestamp']}")
+            except Exception as e:
+                print(f"  Error: {e}", file=sys.stderr)
+            continue
 
         if cmd == "save":
             park = input("  Park [disneyland]: ").strip() or "disneyland"
@@ -284,7 +874,7 @@ def interactive_menu():
             "crowd-level": fetch_crowd_level,
         }
         if cmd not in funcs:
-            print("  Unknown command. Try a number 1-7 or a command name.")
+            print("  Unknown command. Try a number 1-8 or a command name.")
             continue
 
         park = input("  Park [disneyland]: ").strip() or "disneyland"
@@ -303,6 +893,38 @@ def main():
         return
 
     command = sys.argv[1].lower()
+
+    if command == "plan-route":
+        park = "disneyland"
+        arrive = "09:00"
+        hours = 8
+        must_rides = None
+        i = 2
+        while i < len(sys.argv):
+            arg = sys.argv[i]
+            if arg == "--park" and i + 1 < len(sys.argv):
+                park = sys.argv[i + 1]; i += 2
+            elif arg == "--arrive" and i + 1 < len(sys.argv):
+                arrive = sys.argv[i + 1]; i += 2
+            elif arg == "--hours" and i + 1 < len(sys.argv):
+                hours = float(sys.argv[i + 1]); i += 2
+            elif arg == "--must-rides" and i + 1 < len(sys.argv):
+                must_rides = [r.strip() for r in sys.argv[i + 1].split(",")]
+                i += 2
+            else:
+                i += 1
+        try:
+            result = plan_route(park, arrive, hours, must_rides)
+            if "error" in result:
+                print(f"Error: {result['error']}", file=sys.stderr)
+                sys.exit(1)
+            print(json.dumps(result, indent=2))
+            print(format_itinerary(result["itinerary"], result.get("crowd")))
+        except Exception as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+        return
+
     park = sys.argv[2].lower() if len(sys.argv) > 2 else "disneyland"
 
     if command == "save":
@@ -325,7 +947,7 @@ def main():
 
     if command not in funcs:
         print(f"Unknown command: {command}", file=sys.stderr)
-        print(f"Available: {', '.join(funcs)}, save, help", file=sys.stderr)
+        print(f"Available: {', '.join(funcs)}, plan-route, save, help", file=sys.stderr)
         sys.exit(1)
 
     if park.lower() not in QUEUE_TIMES_IDS and park.lower() not in THEMEPARKS_IDS:
