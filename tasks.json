@@ -316,5 +316,61 @@
       "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes with all existing and new tests"
     ],
     "passes": true
+  },
+  {
+    "category": "planned",
+    "description": "Prioritize must-rides at top of route - Modify calculate_route() so that must-ride attractions are scheduled first at the beginning of the itinerary rather than being interleaved throughout the route by the greedy nearest-neighbor algorithm. Must-rides should be visited in an optimized order among themselves before any non-must-rides are considered.",
+    "steps": [
+      "Modify calculate_route() to split candidates into must-ride and non-must-ride groups",
+      "Schedule all must-rides first using the greedy nearest-neighbor algorithm (walk+wait minimization) among only must-rides",
+      "After all must-rides are scheduled, continue scheduling remaining non-must-rides with the same greedy algorithm for the rest of the visit window",
+      "Remove the 0.3x score multiplier for must-rides since they are now explicitly prioritized by ordering rather than score weighting",
+      "Update format_itinerary() if needed to ensure must-ride stars still display correctly with the new ordering",
+      "Mirror all changes into the init.sh embedded Python source",
+      "Validate: existing unit tests still pass (python -m pytest src/test_plan_route_edge_cases.py -v)",
+      "Validate: must-rides appear as the first stops in the itinerary when provided",
+      "Validate: non-must-rides still follow an optimized order after must-rides are completed",
+      "Validate: edge case where must-rides alone exceed the time budget still produces a partial route with warnings"
+    ],
+    "passes": false
+  },
+  {
+    "category": "functional",
+    "description": "Reformat Mickey Ears ASCII logo - Redesign the ASCII art Mickey ears at the top of the interactive menu to better resemble a mouse silhouette with distinct round ears, a rounder head shape, and improved proportions that are immediately recognizable as Mickey Mouse.",
+    "steps": [
+      "Study the current ASCII art in interactive_menu() and identify why it does not clearly read as a mouse (ears too small, head shape too flat, no clear separation between ears and head)",
+      "Design a new ASCII art Mickey silhouette with larger, rounder ears that are clearly separated from the head, a round head shape, and proportions matching the iconic Mickey Mouse silhouette",
+      "Replace the mickey list in interactive_menu() in src/disney_cli.py with the new ASCII art",
+      "Ensure the new art is centered within the 56-character-wide header (matching the '=' * 56 border)",
+      "Mirror the change into the init.sh embedded Python source at .claude/scripts/init.sh",
+      "Validate: Python syntax check passes on src/disney_cli.py",
+      "Validate: init.sh embedded Python syntax check passes",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes (no regressions)",
+      "Validate: Run the CLI in help mode to confirm no crashes"
+    ],
+    "passes": true
+  },
+  {
+    "category": "planned",
+    "description": "Consolidate hours and schedule commands - Merge the redundant 'hours' and 'schedule' CLI commands into a single unified 'schedule' command. Both commands hit the same ThemeParks.wiki schedule API endpoint; 'hours' is hardcoded to today while 'schedule' supports date filtering. The consolidated command should keep the schedule name, retain all date-filter capabilities, and default to today when no date is given (preserving the hours use case). Remove fetch_park_hours(), format_park_hours(), and the separate 'hours' interactive menu entry and CLI handler.",
+    "steps": [
+      "Remove fetch_park_hours() function from src/disney_cli.py since its logic is already covered by fetch_schedule() + filter_schedule_by_date() + format_schedule_for_date()",
+      "Remove format_park_hours() function from src/disney_cli.py since format_schedule_for_date() already produces equivalent formatted output",
+      "Update the interactive menu: remove the separate 'hours' menu entry (option 7), renumber subsequent options (plan-route becomes 7, save becomes 8), update cmd_map accordingly",
+      "Remove the 'hours' branch from the interactive menu command handler (the 'if cmd == hours' block) since 'schedule' already handles the same flow with date input defaulting to today",
+      "Remove the 'hours' branch from the CLI entry point main() function (the 'if command == hours' block)",
+      "Remove 'hours' from the save_data() funcs dispatch dict",
+      "Update the module docstring to remove the 'hours' command and note that 'schedule' with no date defaults to today",
+      "Update format_itinerary() park hours integration: replace fetch_park_hours() call in plan_route() with fetch_schedule() + filter_schedule_by_date() + extraction of the same hours data, or refactor to extract hours from schedule data directly",
+      "Update plan_route() to derive park_hours data from the schedule API instead of calling the removed fetch_park_hours()",
+      "Update any references to 'hours' in the available commands error message in main()",
+      "Mirror all changes into the init.sh embedded Python source at .claude/scripts/init.sh",
+      "Update unit tests: modify any tests that reference fetch_park_hours or format_park_hours to use the consolidated schedule functions instead",
+      "Validate: Python syntax check passes on src/disney_cli.py",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes with all tests",
+      "Validate: CLI help output no longer lists 'hours' as a separate command",
+      "Validate: 'python src/disney_cli.py schedule disneyland' shows today's schedule (equivalent to old 'hours' behavior)"
+    ],
+    "passes": false
   }
 ]

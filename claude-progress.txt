@@ -2,52 +2,47 @@
 Last updated: 2026-02-10
 
 ### Current State
-Project has a working CLI with ASCII Mickey ears header, crowd level
+Project has a working CLI with redesigned ASCII Mickey ears header, crowd level
 calculation, optimal ride route planner, non-ride attraction filtering,
 edge-case test suite, park operating hours command, DCA trip planning,
 all 10 plan-route improvement recommendations, schedule date filter,
 and inline input validation for interactive plan-route.
-20 tasks completed (all functional). Test suite: 99 unit tests, all passing.
-No planned tasks remain in tasks.json -- awaiting new task direction.
+21 tasks completed (all functional), 2 planned. Test suite: 99 unit tests, all passing.
 
 ### What Was Done This Session
-#### Task 20: Inline input validation for plan-route interactive mode
-- Replaced the old plan-route interactive flow (all inputs collected then
-  optional validation) with inline validation that checks each field as entered:
-  - Park: re-prompts with error listing valid parks if input not in QUEUE_TIMES_IDS
-  - Arrive time: re-prompts if not valid HH:MM 24-hour format
-  - Hours: re-prompts if not numeric or if <= 0
-  - Must-rides: soft validation warns about unrecognized ride names with
-    "Did you mean" suggestions, but allows proceeding (not a hard block)
-- Removed the "Validate only? (y/N)" prompt from interactive mode
-- Kept the --validate CLI flag fully functional for non-interactive use
-- Added 7 new unit tests (IV-01 through IV-06) testing interactive inline
-  validation behavior with mocked input/print
-- Mirrored all changes to init.sh embedded Python source
-- All 99 tests passing (92 existing + 7 new)
+#### Task 22: Reformat Mickey Ears ASCII logo
+- Analyzed old ASCII art: ears too small (3 rows, 4-6 chars), 1-space gap made
+  ears merge into a single blob, head was trapezoidal rather than round
+- Designed new 17-line ASCII silhouette with:
+  - Two large round ears (4 rows each, 7-13 chars wide) clearly separated
+  - Smooth ear-to-head transition (2 rows tapering the gap)
+  - Round head (11 rows) with proper circular arc
+  - All lines under 44 chars, centered at position 28 within 56-char border
+- Updated mickey list in interactive_menu() in src/disney_cli.py
+- Mirrored change to .claude/scripts/init.sh embedded Python source
+- Validated: Python syntax OK, init.sh syntax OK, 99/99 tests pass, CLI help works
 
 ### Previous Session
-#### Task 19: Schedule date filter
-- Added parse_date_input(), filter_schedule_by_date(), and format_schedule_for_date()
-- 40 new unit tests for schedule date filtering
-- All 92 tests passing at end of that session
+#### Task 20: Inline input validation for plan-route interactive mode
+- Replaced old plan-route interactive flow with inline field-by-field validation
+- Added 7 new unit tests for interactive inline validation
+- All 99 tests passing
 
 ### Project Structure
   .claude/scripts/init.sh      - Initialization script (generates CLI)
   .claude/skills/              - Skill definitions (disney-data, claude-progress, tasks)
   .claude/hooks/               - Safety hooks (submit gate, context injection, stop gate)
-  src/disney_cli.py            - Main CLI executable (~1440 lines)
+  src/disney_cli.py            - Main CLI executable (~1450 lines)
   src/test_plan_route_edge_cases.py - Edge-case test suite (99 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
-  tasks.json                   - Task tracker (20 tasks, all functional)
+  tasks.json                   - Task tracker (23 tasks: 21 functional, 2 planned)
   claude-progress.txt          - This file
 
 ### Tasks Reference (auto-generated from tasks.json)
-Tasks 1-16: [functional] with passes: true (original + improvements)
-Task 17: [functional] "Display park operating hours" - PASSES
-Task 18: [functional] "Allow for DCA trip planning" - PASSES
-Task 19: [functional] "Schedule date filter" - PASSES
-Task 20: [functional] "Inline input validation for plan-route" - PASSES
+Tasks 1-20: [functional] with passes: true (original + improvements)
+Task 21: [planned] "Prioritize must-rides at top of route"
+Task 22: [functional] "Reformat Mickey Ears ASCII logo" - PASSES
+Task 23: [planned] "Consolidate hours and schedule commands"
 
 ### Key Technical Notes
 - APIs: no auth, ~5 min update frequency
@@ -57,10 +52,10 @@ Task 20: [functional] "Inline input validation for plan-route" - PASSES
 - Zone-based walking times (not per-ride matrix) for maintainability
 - Unknown rides from API get defaults: 3 min duration, "small" tier, "unknown" zone
 - validate_plan_inputs() checks park, time, duration, must-rides offline
-- Interactive plan-route now validates each input inline as entered:
-  park/time/hours are hard-validated (re-prompt), must-rides are soft-validated
-  (warn but proceed). The "Validate only?" prompt has been removed.
+- Interactive plan-route validates each input inline as entered
 - --validate CLI flag still works for non-interactive batch validation
+- Mickey ASCII art: 17-line design with distinct round ears and round head,
+  centered within 56-char-wide header border
 
 ### Suggested Future Tasks
 - Historical wait time tracking: periodic data collection + trend analysis
