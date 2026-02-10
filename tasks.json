@@ -333,5 +333,33 @@
       "Validate: edge case where must-rides alone exceed the time budget still produces a partial route with warnings"
     ],
     "passes": true
+  },
+  {
+    "category": "planned",
+    "description": "Reformat Mickey Ears ASCII logo - Redesign the ASCII art Mickey ears at the top of the interactive menu to better resemble a mouse silhouette with distinct round ears, a rounder head shape, and improved proportions that are immediately recognizable as Mickey Mouse.",
+    "steps": [
+      "Study the current ASCII art in interactive_menu() and identify why it does not clearly read as a mouse (ears too small, head shape too flat, no clear separation between ears and head)",
+      "Design a new ASCII art Mickey silhouette with larger, rounder ears that are clearly separated from the head, a round head shape, and proportions matching the iconic Mickey Mouse silhouette",
+      "Replace the mickey list in interactive_menu() in src/disney_cli.py with the new ASCII art",
+      "Ensure the new art is centered within the 56-character-wide header (matching the '=' * 56 border)",
+      "Mirror the change into the init.sh embedded Python source at .claude/scripts/init.sh",
+      "Validate: Python syntax check passes on src/disney_cli.py",
+      "Validate: init.sh embedded Python syntax check passes",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes (no regressions)",
+      "Validate: Run the CLI in help mode to confirm no crashes"
+    ],
+    "passes": false
+  },
+  {
+    "category": "functional",
+    "description": "Consolidate hours and schedule commands - Merge the redundant 'hours' and 'schedule' CLI commands into a single unified 'schedule' command.",
+    "steps": [
+      "Remove fetch_park_hours() and format_park_hours() from src/disney_cli.py",
+      "Update interactive menu and CLI handlers to remove hours command",
+      "Update plan_route() to derive park hours from schedule API",
+      "Mirror all changes into init.sh embedded Python source",
+      "Validate: all tests pass, CLI help no longer lists hours"
+    ],
+    "passes": true
   }
 ]
