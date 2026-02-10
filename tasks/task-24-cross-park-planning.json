@@ -1,0 +1,25 @@
+{
+  "id": 24,
+  "category": "functional",
+  "description": "Cross-park trip planning between Disneyland and DCA - Add a new plan-route-multi command (CLI and interactive) that plans an optimized multi-park day spanning both Disneyland and DCA. Users specify total hours, per-park allocation or auto-split, arrival time, and must-rides from either park. The planner fetches live data for both parks, schedules rides in two phases (park 1 then park 2) with a fixed inter-park walk time, and outputs a combined itinerary showing the park hop transition. Includes --parks flag, cross-park must-ride validation, combined crowd levels, and comprehensive unit tests.",
+  "steps": [
+    "Add CROSS_PARK_WALK_TIME constant (10 min walk between DL and DCA entrances) and update module docstring with plan-route-multi usage",
+    "Add plan_route_multi() function that accepts parks list, arrive_time, total_hours, per-park hour split (auto or manual), and must-rides with park prefixes. Fetches live data for both parks, runs two-phase greedy scheduling per park with inter-park transition, and returns combined itinerary",
+    "Add format_multi_itinerary() function that formats the combined two-park itinerary with a park-hop transition row showing the walk between parks",
+    "Add validate_multi_plan_inputs() function to validate cross-park inputs (parks list, time allocation, must-rides with park prefix resolution)",
+    "Add plan-route-multi as interactive menu option 9 (renumber save to 10, update cmd_map and menu display) with inline input validation for all multi-park fields",
+    "Add plan-route-multi as CLI command with flags: --parks dl,dca --arrive HH:MM --hours N --split N,N --must-rides 'dl:Space Mountain,dca:Radiator Springs Racers'",
+    "Add unit tests: basic cross-park route generates stops in both parks with park-hop transition",
+    "Add unit tests: must-rides with park prefix (dl:Space Mountain, dca:Radiator Springs Racers) are correctly routed to their respective park phases",
+    "Add unit tests: auto-split allocates hours proportionally based on must-ride count per park",
+    "Add unit tests: manual split (--split 4,4) respects user-specified per-park hours",
+    "Add unit tests: validate_multi_plan_inputs catches invalid parks, bad splits, cross-park must-ride errors",
+    "Add unit tests: cross-park walk time is accounted for in total time budget",
+    "Mirror all changes into the init.sh embedded Python source at .claude/scripts/init.sh",
+    "Validate: Python syntax check passes on src/disney_cli.py",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes with all existing and new tests",
+    "Validate: CLI help output lists plan-route-multi as a command",
+    "Validate: plan-route-multi --parks dl,dca --arrive 09:00 --hours 8 --validate produces valid JSON output"
+  ],
+  "passes": true
+}

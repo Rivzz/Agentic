@@ -1993,6 +1993,464 @@ class TestMustRidesPriorityWithSubstitution(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# Cross-park (multi-park) planning tests (Task 24)
+# ---------------------------------------------------------------------------
+
+# Patch targets for multi-park tests
+_PATCH_MULTI_LIVE = "disney_cli.fetch_live_ride_data"
+_PATCH_MULTI_CROWD = "disney_cli.fetch_crowd_level"
+
+
+class TestCrossParkBasicRoute(unittest.TestCase):
+    """CP-01: Basic cross-park route generates stops in both parks with park hop."""
+
+    def test_basic_two_park_route(self):
+        """User plans a day at both DL and DCA. The result should contain rides
+        from both parks and a park_hop transition between them."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None, None
+            )
+
+        self.assertNotIn("error", result)
+        stops = result["itinerary"]["stops"]
+        self.assertGreater(len(stops), 2)
+
+        # Should have a park_hop transition
+        hop_stops = [s for s in stops if s.get("type") == "park_hop"]
+        self.assertEqual(len(hop_stops), 1, "Should have exactly one park hop")
+        self.assertEqual(hop_stops[0]["from_park"], "disneyland")
+        self.assertEqual(hop_stops[0]["to_park"], "dca")
+        self.assertEqual(hop_stops[0]["walk_min"], 10)
+
+        # Should have rides from both parks
+        ride_parks = set(s.get("park") for s in stops if s.get("type") != "park_hop")
+        self.assertIn("disneyland", ride_parks)
+        self.assertIn("dca", ride_parks)
+
+    def test_reverse_order_dca_first(self):
+        """User starts at DCA then hops to DL."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["dca", "disneyland"], "09:00", 10, None, None
+            )
+
+        self.assertNotIn("error", result)
+        hop_stops = [s for s in result["itinerary"]["stops"] if s.get("type") == "park_hop"]
+        self.assertEqual(len(hop_stops), 1)
+        self.assertEqual(hop_stops[0]["from_park"], "dca")
+        self.assertEqual(hop_stops[0]["to_park"], "disneyland")
+
+
+class TestCrossParkMustRidesPrefix(unittest.TestCase):
+    """CP-02: Must-rides with park prefix are correctly routed to their parks."""
+
+    def test_prefixed_must_rides(self):
+        """User specifies dl:Space Mountain and dca:Radiator Springs Racers.
+        Each must-ride should appear in its correct park phase."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None,
+                ["dl:Space Mountain", "dca:Radiator Springs Racers"]
+            )
+
+        self.assertNotIn("error", result)
+        stops = result["itinerary"]["stops"]
+
+        # Find the must-ride stops
+        dl_must = [s for s in stops if s.get("is_must_ride") and s.get("park") == "disneyland"]
+        dca_must = [s for s in stops if s.get("is_must_ride") and s.get("park") == "dca"]
+
+        dl_must_names = {s["name"] for s in dl_must}
+        dca_must_names = {s["name"] for s in dca_must}
+
+        self.assertIn("Space Mountain", dl_must_names)
+        self.assertIn("Radiator Springs Racers", dca_must_names)
+
+    def test_unprefixed_must_ride_auto_resolved(self):
+        """Must-ride without park prefix should be resolved to the correct park."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            # "Space Mountain" is a DL ride, no prefix
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None,
+                ["Space Mountain"]
+            )
+
+        self.assertNotIn("error", result)
+        # Space Mountain should end up in the DL phase
+        dl_stops = [s for s in result["itinerary"]["stops"]
+                    if s.get("park") == "disneyland" and s.get("is_must_ride")]
+        dl_names = {s["name"] for s in dl_stops}
+        self.assertIn("Space Mountain", dl_names)
+
+
+class TestCrossParkAutoSplit(unittest.TestCase):
+    """CP-03: Auto-split allocates hours proportionally based on must-ride count."""
+
+    def test_auto_split_equal_no_must_rides(self):
+        """With no must-rides, auto-split should give roughly equal time to each park."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None, None
+            )
+
+        self.assertNotIn("error", result)
+        split = result["split_hours"]
+        self.assertEqual(len(split), 2)
+        # Each park gets (10*60 - 10) / 2 / 60 hours = 590/120 = ~4.92h
+        for h in split:
+            self.assertAlmostEqual(h, 4.917, delta=0.1)
+
+    def test_auto_split_more_must_rides_in_dl(self):
+        """With 3 DL must-rides and 1 DCA must-ride, DL should get ~75% of time."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None,
+                ["dl:Space Mountain", "dl:Haunted Mansion", "dl:Indiana Jones Adventure",
+                 "dca:Radiator Springs Racers"]
+            )
+
+        self.assertNotIn("error", result)
+        split = result["split_hours"]
+        # DL gets 3/(3+1) = 75%, DCA gets 25% of available time
+        self.assertGreater(split[0], split[1],
+                           "DL should get more time with more must-rides")
+
+
+class TestCrossParkManualSplit(unittest.TestCase):
+    """CP-04: Manual split respects user-specified per-park hours."""
+
+    def test_manual_split_4_4(self):
+        """User specifies --split 4,4. Each park should get exactly 4 hours."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, ["4", "4"], None
+            )
+
+        self.assertNotIn("error", result)
+        split = result["split_hours"]
+        self.assertAlmostEqual(split[0], 4.0)
+        self.assertAlmostEqual(split[1], 4.0)
+
+    def test_manual_split_exceeds_available(self):
+        """Split 6,6 with only 10h total (minus 10m walk) should error."""
+        result = disney_cli.plan_route_multi(
+            ["disneyland", "dca"], "09:00", 10, ["6", "6"], None
+        )
+        self.assertIn("error", result)
+
+
+class TestCrossParkValidateInputs(unittest.TestCase):
+    """CP-05: validate_multi_plan_inputs catches various error conditions."""
+
+    def test_valid_inputs(self):
+        """All valid multi-park inputs should return valid=True."""
+        result = disney_cli.validate_multi_plan_inputs(
+            ["disneyland", "dca"], "09:00", 10, None,
+            ["dl:Space Mountain", "dca:Radiator Springs Racers"]
+        )
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["issues"], [])
+
+    def test_single_park_error(self):
+        """Only one park should produce an error."""
+        result = disney_cli.validate_multi_plan_inputs(
+            ["disneyland"], "09:00", 10, None, None
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("at least 2" in i for i in result["issues"]))
+
+    def test_invalid_park_in_list(self):
+        """Unknown park in the parks list should be flagged."""
+        result = disney_cli.validate_multi_plan_inputs(
+            ["disneyland", "magic-kingdom"], "09:00", 10, None, None
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("Unknown park" in i for i in result["issues"]))
+
+    def test_duplicate_parks(self):
+        """Duplicate parks (dl and disneyland are the same) should be flagged."""
+        result = disney_cli.validate_multi_plan_inputs(
+            ["disneyland", "dl"], "09:00", 10, None, None
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("Duplicate" in i for i in result["issues"]))
+
+    def test_invalid_time(self):
+        """Bad arrival time format should be flagged."""
+        result = disney_cli.validate_multi_plan_inputs(
+            ["disneyland", "dca"], "banana", 10, None, None
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("Invalid arrival time" in i for i in result["issues"]))
+
+    def test_zero_hours(self):
+        """Zero total hours should be flagged."""
+        result = disney_cli.validate_multi_plan_inputs(
+            ["disneyland", "dca"], "09:00", 0, None, None
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("Invalid total hours" in i for i in result["issues"]))
+
+    def test_split_wrong_count(self):
+        """Split with wrong number of values should be flagged."""
+        result = disney_cli.validate_multi_plan_inputs(
+            ["disneyland", "dca"], "09:00", 10, ["5", "3", "2"], None
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("Split has" in i for i in result["issues"]))
+
+    def test_split_exceeds_available(self):
+        """Split totaling more than available time should be flagged."""
+        result = disney_cli.validate_multi_plan_inputs(
+            ["disneyland", "dca"], "09:00", 10, ["6", "6"], None
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("Split totals" in i for i in result["issues"]))
+
+    def test_unknown_must_ride_no_prefix(self):
+        """Must-ride not found in any park and with no prefix should be flagged."""
+        result = disney_cli.validate_multi_plan_inputs(
+            ["disneyland", "dca"], "09:00", 10, None,
+            ["Nonexistent Ride 2026"]
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("not found" in i for i in result["issues"]))
+
+
+class TestCrossParkWalkTime(unittest.TestCase):
+    """CP-06: Cross-park walk time is accounted for in the time budget."""
+
+    def test_cross_park_walk_time_constant(self):
+        """Verify CROSS_PARK_WALK_TIME is set to 10 minutes."""
+        self.assertEqual(disney_cli.CROSS_PARK_WALK_TIME, 10)
+
+    def test_walk_time_in_result(self):
+        """The result should include cross_park_walk_min reflecting the transition."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None, None
+            )
+
+        self.assertNotIn("error", result)
+        self.assertEqual(result["cross_park_walk_min"], 10)
+
+        # The park hop stop should have walk_min = 10
+        hop_stops = [s for s in result["itinerary"]["stops"] if s.get("type") == "park_hop"]
+        self.assertEqual(len(hop_stops), 1)
+        self.assertEqual(hop_stops[0]["walk_min"], 10)
+
+        # Total transition time in summary should be 10
+        self.assertEqual(result["itinerary"]["summary"]["total_transition_min"], 10)
+
+    def test_not_enough_time_after_walk(self):
+        """If total_hours is too small to even cover the walk, should error."""
+        result = disney_cli.plan_route_multi(
+            ["disneyland", "dca"], "09:00", 0.1, None, None
+        )
+        self.assertIn("error", result)
+        self.assertIn("Not enough time", result["error"])
+
+
+class TestCrossParkFormatOutput(unittest.TestCase):
+    """CP-07: format_multi_itinerary correctly displays combined itinerary."""
+
+    def test_format_shows_park_hop(self):
+        """Output should contain a PARK HOP transition line."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None, None
+            )
+
+        output = disney_cli.format_multi_itinerary(result)
+        self.assertIn("PARK HOP", output)
+        self.assertIn("Disneyland Park", output)
+        self.assertIn("Disney California Adventure", output)
+
+    def test_format_shows_crowd_levels(self):
+        """Output should show crowd levels for both parks."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None, None
+            )
+
+        output = disney_cli.format_multi_itinerary(result)
+        self.assertIn("Crowd:", output)
+        self.assertIn("5/10", output)
+
+    def test_format_shows_summary_totals(self):
+        """Output should include summary statistics with transition time."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None, None
+            )
+
+        output = disney_cli.format_multi_itinerary(result)
+        self.assertIn("Total rides:", output)
+        self.assertIn("Park hop:", output)
+        self.assertIn("Time used:", output)
+
+
+class TestCrossParkParseHelpers(unittest.TestCase):
+    """CP-08: Test helper functions for cross-park planning."""
+
+    def test_normalize_park_dl(self):
+        """'dl' should normalize to 'disneyland'."""
+        self.assertEqual(disney_cli._normalize_park("dl"), "disneyland")
+        self.assertEqual(disney_cli._normalize_park("DL"), "disneyland")
+        self.assertEqual(disney_cli._normalize_park("disneyland"), "disneyland")
+        self.assertEqual(disney_cli._normalize_park("Disneyland"), "disneyland")
+
+    def test_normalize_park_dca(self):
+        """'dca' should normalize to 'dca'."""
+        self.assertEqual(disney_cli._normalize_park("dca"), "dca")
+        self.assertEqual(disney_cli._normalize_park("DCA"), "dca")
+
+    def test_parse_must_rides_multi_prefixed(self):
+        """Park-prefixed must-rides should parse correctly."""
+        result = disney_cli._parse_must_rides_multi(
+            ["dl:Space Mountain", "dca:Radiator Springs Racers"]
+        )
+        self.assertEqual(result["disneyland"], ["Space Mountain"])
+        self.assertEqual(result["dca"], ["Radiator Springs Racers"])
+        self.assertEqual(result["unassigned"], [])
+
+    def test_parse_must_rides_multi_unprefixed(self):
+        """Unprefixed must-rides should go to 'unassigned'."""
+        result = disney_cli._parse_must_rides_multi(
+            ["Space Mountain", "Radiator Springs Racers"]
+        )
+        self.assertEqual(result["disneyland"], [])
+        self.assertEqual(result["dca"], [])
+        self.assertEqual(len(result["unassigned"]), 2)
+
+    def test_parse_must_rides_multi_mixed(self):
+        """Mix of prefixed and unprefixed should parse correctly."""
+        result = disney_cli._parse_must_rides_multi(
+            ["dl:Space Mountain", "Radiator Springs Racers"]
+        )
+        self.assertEqual(result["disneyland"], ["Space Mountain"])
+        self.assertIn("Radiator Springs Racers", result["unassigned"])
+
+    def test_parse_must_rides_multi_empty(self):
+        """None or empty should return empty lists."""
+        result = disney_cli._parse_must_rides_multi(None)
+        self.assertEqual(result["disneyland"], [])
+        self.assertEqual(result["dca"], [])
+        self.assertEqual(result["unassigned"], [])
+
+
+# ---------------------------------------------------------------------------
 # Summary of findings (printed when running directly)
 # ---------------------------------------------------------------------------
 FINDINGS_SUMMARY = """

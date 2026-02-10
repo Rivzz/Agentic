@@ -19,6 +19,7 @@ Usage:
   python disney_cli.py closures [park]  # show currently closed rides
   python disney_cli.py crowd-level [park] # current crowd level (1-10)
   python disney_cli.py plan-route [flags] # optimal ride route planner
+  python disney_cli.py plan-route-multi [flags] # cross-park multi-park day planner
   python disney_cli.py save [park] [type] # fetch and save to data/raw/
 
 Schedule date filter (also serves as park hours):
@@ -31,6 +32,14 @@ Plan-route flags:
   --arrive HH:MM          Arrival time (default: 09:00)
   --hours N               Hours at the park (default: 8)
   --must-rides "R1,R2"    Comma-separated must-ride list (optional)
+  --validate              Check inputs without calling APIs
+
+Plan-route-multi flags (cross-park day):
+  --parks dl,dca          Parks to visit in order (default: disneyland,dca)
+  --arrive HH:MM          Arrival time at first park (default: 09:00)
+  --hours N               Total hours across both parks (default: 10)
+  --split N,N             Hours per park (default: auto-split based on must-rides)
+  --must-rides "dl:R1,dca:R2"  Park-prefixed must-rides (optional)
   --validate              Check inputs without calling APIs
 
 Parks: disneyland | dl | dca
@@ -181,6 +190,9 @@ PARK_RIDES = {
 }
 
 PARK_ENTRANCE = {"disneyland": "main_street", "dl": "main_street", "dca": "buena_vista_street"}
+
+# Walking time in minutes between Disneyland and DCA entrances (through esplanade)
+CROSS_PARK_WALK_TIME = 10
 
 # Attractions excluded from route planning — carousels, shows, experiences,
 # walkthroughs, character meets, transportation, playgrounds, galleries, tours.
@@ -1134,6 +1146,422 @@ def plan_route(park="disneyland", arrive_time="09:00", duration_hours=8, must_ri
     }
 
 # ---------------------------------------------------------------------------
+# Cross-park (multi-park) route planner
+# ---------------------------------------------------------------------------
+def _normalize_park(park_str):
+    p = park_str.strip().lower()
+    if p in ("disneyland", "dl"):
+        return "disneyland"
+    if p == "dca":
+        return "dca"
+    return p
+
+def _parse_must_rides_multi(must_rides_raw):
+    """Parse park-prefixed must-rides like 'dl:Space Mountain,dca:Radiator Springs'.
+    Returns {park_key: [ride_names]}. Rides without a prefix go to 'unassigned'."""
+    result = {"disneyland": [], "dca": [], "unassigned": []}
+    if not must_rides_raw:
+        return result
+    for entry in must_rides_raw:
+        entry = entry.strip()
+        if not entry:
+            continue
+        if ":" in entry:
+            prefix, ride = entry.split(":", 1)
+            park = _normalize_park(prefix)
+            if park in result:
+                result[park].append(ride.strip())
+            else:
+                result["unassigned"].append(entry)
+        else:
+            result["unassigned"].append(entry)
+    return result
+
+def validate_multi_plan_inputs(parks=None, arrive_time="09:00", total_hours=10,
+                                split=None, must_rides=None):
+    issues = []
+    suggestions = []
+
+    if parks is None:
+        parks = ["disneyland", "dca"]
+
+    if len(parks) < 2:
+        issues.append("Multi-park planning requires at least 2 parks")
+        suggestions.append("Example: --parks dl,dca")
+
+    for p in parks:
+        if p.lower() not in QUEUE_TIMES_IDS:
+            valid_parks = ", ".join(sorted(set(QUEUE_TIMES_IDS.keys())))
+            issues.append(f"Unknown park: '{p}'")
+            suggestions.append(f"Valid parks: {valid_parks}")
+
+    normalized = [_normalize_park(p) for p in parks]
+    if len(set(normalized)) < len(normalized):
+        issues.append("Duplicate parks in parks list")
+        suggestions.append("Each park should appear only once")
+
+    try:
+        today = datetime.now().strftime("%Y-%m-%d")
+        datetime.strptime(f"{today} {arrive_time}", "%Y-%m-%d %H:%M")
+    except ValueError:
+        issues.append(f"Invalid arrival time: '{arrive_time}'")
+        suggestions.append("Use HH:MM 24-hour format (e.g., 09:00, 14:30)")
+
+    try:
+        th = float(total_hours)
+        if th <= 0:
+            issues.append(f"Invalid total hours: {total_hours} (must be > 0)")
+            suggestions.append("Example: --hours 10")
+    except (ValueError, TypeError):
+        issues.append(f"Total hours is not a number: '{total_hours}'")
+        suggestions.append("Use a numeric value, e.g., --hours 10")
+
+    if split:
+        if len(split) != len(parks):
+            issues.append(f"Split has {len(split)} values but {len(parks)} parks specified")
+            suggestions.append(f"Provide {len(parks)} values, e.g., --split 5,5")
+        else:
+            try:
+                split_sum = sum(float(s) for s in split)
+                cross_park_mins = CROSS_PARK_WALK_TIME * (len(parks) - 1)
+                available = float(total_hours) * 60 - cross_park_mins
+                if split_sum * 60 > available + 1:
+                    issues.append(
+                        f"Split totals {split_sum}h but only "
+                        f"{available / 60:.1f}h available after {cross_park_mins}m cross-park walk"
+                    )
+                    suggestions.append("Reduce split values or increase total hours")
+            except (ValueError, TypeError):
+                issues.append("Split values must be numbers")
+                suggestions.append("Example: --split 5,5")
+
+    if must_rides:
+        parsed = _parse_must_rides_multi(must_rides)
+        for park_key in ("disneyland", "dca"):
+            if parsed[park_key]:
+                rides_meta = PARK_RIDES.get(park_key, {})
+                for mr in parsed[park_key]:
+                    matched = _match_ride_name(mr.strip(), rides_meta)
+                    if not matched:
+                        issues.append(f"Must-ride '{mr}' not found in {park_key} static data")
+                        close_matches = [k for k in rides_meta if mr.lower() in k.lower() or k.lower() in mr.lower()]
+                        if close_matches:
+                            suggestions.append(f"  Did you mean: {', '.join(close_matches)}?")
+        if parsed["unassigned"]:
+            for mr in parsed["unassigned"]:
+                found_in = []
+                for pk in ("disneyland", "dca"):
+                    rides_meta = PARK_RIDES.get(pk, {})
+                    if _match_ride_name(mr.strip(), rides_meta):
+                        found_in.append(pk)
+                if not found_in:
+                    issues.append(f"Must-ride '{mr}' not found in any park and has no park prefix")
+                    suggestions.append(f"Use park prefix: dl:{mr} or dca:{mr}")
+
+    return {
+        "valid": len(issues) == 0,
+        "issues": issues,
+        "suggestions": suggestions,
+        "inputs_checked": {
+            "parks": parks,
+            "arrive_time": arrive_time,
+            "total_hours": total_hours,
+            "split": split,
+            "must_rides": must_rides or [],
+        },
+    }
+
+def plan_route_multi(parks=None, arrive_time="09:00", total_hours=10,
+                      split=None, must_rides=None):
+    timestamp = datetime.now().isoformat()
+
+    if parks is None:
+        parks = ["disneyland", "dca"]
+    parks = [_normalize_park(p) for p in parks]
+
+    # Validate parks
+    for p in parks:
+        if p not in QUEUE_TIMES_IDS:
+            valid = ", ".join(sorted(set(QUEUE_TIMES_IDS.keys())))
+            return {"error": f"Unknown park: '{p}'. Valid parks: {valid}", "timestamp": timestamp}
+
+    if len(set(parks)) < len(parks):
+        return {"error": "Duplicate parks in parks list", "timestamp": timestamp}
+
+    if total_hours <= 0:
+        return {"error": f"Invalid total hours: {total_hours}h. Must be > 0.", "timestamp": timestamp}
+
+    try:
+        today = datetime.now().strftime("%Y-%m-%d")
+        arrive_dt = datetime.strptime(f"{today} {arrive_time}", "%Y-%m-%d %H:%M")
+    except ValueError:
+        return {"error": f"Invalid arrival time: '{arrive_time}'.", "timestamp": timestamp}
+
+    # Parse must-rides by park
+    parsed_mr = _parse_must_rides_multi(must_rides)
+
+    # Resolve unassigned must-rides to their parks
+    for mr in parsed_mr.get("unassigned", []):
+        resolved = False
+        for pk in parks:
+            rides_meta = PARK_RIDES.get(pk, {})
+            if _match_ride_name(mr.strip(), rides_meta):
+                parsed_mr[pk].append(mr.strip())
+                resolved = True
+                break
+        if not resolved:
+            parsed_mr[parks[0]].append(mr.strip())
+    parsed_mr.pop("unassigned", None)
+
+    # Calculate per-park hours
+    cross_walk_total = CROSS_PARK_WALK_TIME * (len(parks) - 1)
+    available_mins = total_hours * 60 - cross_walk_total
+
+    if available_mins <= 0:
+        return {
+            "error": (
+                f"Not enough time: {total_hours}h total minus "
+                f"{cross_walk_total}m cross-park walk leaves no ride time."
+            ),
+            "timestamp": timestamp,
+        }
+
+    if split:
+        if len(split) != len(parks):
+            return {
+                "error": f"Split has {len(split)} values but {len(parks)} parks",
+                "timestamp": timestamp,
+            }
+        try:
+            park_hours_list = [float(s) for s in split]
+        except (ValueError, TypeError):
+            return {"error": "Split values must be numbers", "timestamp": timestamp}
+        split_total_mins = sum(h * 60 for h in park_hours_list)
+        if split_total_mins > available_mins + 1:
+            return {
+                "error": (
+                    f"Split totals {split_total_mins / 60:.1f}h but only "
+                    f"{available_mins / 60:.1f}h available"
+                ),
+                "timestamp": timestamp,
+            }
+    else:
+        # Auto-split: proportional to must-ride count; equal if none
+        mr_counts = []
+        for pk in parks:
+            mr_counts.append(max(1, len(parsed_mr.get(pk, []))))
+        total_weight = sum(mr_counts)
+        park_hours_list = [(c / total_weight) * (available_mins / 60) for c in mr_counts]
+
+    all_warnings = []
+    all_closed = {}
+    park_results = []
+    current_time = arrive_dt
+
+    for idx, park in enumerate(parks):
+        if idx > 0:
+            # Add cross-park walk transition
+            current_time = current_time + timedelta(minutes=CROSS_PARK_WALK_TIME)
+
+        park_mr = parsed_mr.get(park, [])
+        pk_hours = park_hours_list[idx]
+
+        # Fetch live ride data for this park
+        try:
+            all_rides = fetch_live_ride_data(park)
+        except Exception as e:
+            all_warnings.append(f"Failed to fetch {park} data: {e}")
+            park_results.append({
+                "park": park,
+                "hours": pk_hours,
+                "stops": [],
+                "closed_rides": [],
+            })
+            current_time = current_time + timedelta(hours=pk_hours)
+            continue
+
+        open_rides, closed = filter_closed_rides(all_rides)
+        all_closed[park] = closed
+
+        if not open_rides:
+            all_warnings.append(f"No open rides found at {PARK_NAMES.get(park, park)}")
+            park_results.append({
+                "park": park,
+                "hours": pk_hours,
+                "stops": [],
+                "closed_rides": closed,
+            })
+            current_time = current_time + timedelta(hours=pk_hours)
+            continue
+
+        candidates, warnings = select_rides(open_rides, park_mr if park_mr else None)
+        all_warnings.extend(warnings)
+
+        park_key = "disneyland" if park in ("disneyland", "dl") else park
+        entrance = PARK_ENTRANCE.get(park, PARK_ENTRANCE.get(park_key, "main_street"))
+
+        end_time = current_time + timedelta(hours=pk_hours)
+        current_zone = entrance
+
+        must_pool = [r for r in candidates if r.get("must_ride")]
+        rest_pool = [r for r in candidates if not r.get("must_ride")]
+
+        must_route, current_zone, current_time_after = _greedy_schedule(
+            must_pool, park_key, current_zone, current_time, end_time
+        )
+        rest_route, current_zone, current_time_after = _greedy_schedule(
+            rest_pool, park_key, current_zone, current_time_after, end_time
+        )
+
+        route = must_route + rest_route
+        for s in route:
+            s["park"] = park
+
+        park_results.append({
+            "park": park,
+            "hours": pk_hours,
+            "stops": route,
+            "closed_rides": closed,
+        })
+
+        current_time = current_time_after
+
+    # Build combined itinerary
+    all_stops = []
+    stop_num = 1
+    for idx, pr in enumerate(park_results):
+        if idx > 0:
+            all_stops.append({
+                "type": "park_hop",
+                "from_park": parks[idx - 1],
+                "to_park": parks[idx],
+                "walk_min": CROSS_PARK_WALK_TIME,
+                "stop": stop_num,
+            })
+            stop_num += 1
+        for s in pr["stops"]:
+            s["stop"] = stop_num
+            all_stops.append(s)
+            stop_num += 1
+
+    total_walk = sum(s.get("walk_min", 0) for s in all_stops if s.get("type") != "park_hop")
+    total_wait = sum(s.get("wait_min", 0) for s in all_stops)
+    total_ride = sum(s.get("ride_min", 0) for s in all_stops)
+    total_transition = sum(
+        s.get("walk_min", 0) for s in all_stops if s.get("type") == "park_hop"
+    )
+    ride_stops = [s for s in all_stops if s.get("type") != "park_hop"]
+
+    # Fetch crowd levels for both parks
+    crowd_data = {}
+    for pk in parks:
+        try:
+            crowd_data[pk] = fetch_crowd_level(pk)
+        except Exception:
+            crowd_data[pk] = None
+
+    return {
+        "parks": parks,
+        "arrive_time": arrive_time,
+        "total_hours": total_hours,
+        "split_hours": park_hours_list,
+        "cross_park_walk_min": cross_walk_total,
+        "timestamp": timestamp,
+        "data_source_note": "Wait times refreshed at query time. Re-run for updated predictions.",
+        "must_rides_requested": must_rides or [],
+        "warnings": all_warnings,
+        "closed_rides": all_closed,
+        "crowd": crowd_data,
+        "park_results": park_results,
+        "itinerary": {
+            "stops": all_stops,
+            "summary": {
+                "total_rides": len(ride_stops),
+                "total_walk_min": total_walk,
+                "total_wait_min": total_wait,
+                "total_ride_min": total_ride,
+                "total_transition_min": total_transition,
+                "total_min_used": total_walk + total_wait + total_ride + total_transition,
+                "total_hours": total_hours,
+            },
+        },
+    }
+
+def format_multi_itinerary(result):
+    lines = [""]
+    parks = result.get("parks", [])
+    split_hours = result.get("split_hours", [])
+
+    for i, pk in enumerate(parks):
+        pk_name = PARK_NAMES.get(pk, pk)
+        hrs = split_hours[i] if i < len(split_hours) else "?"
+        lines.append(f"  {pk_name}: {hrs:.1f}h")
+    lines.append(f"  Cross-park walk: {result.get('cross_park_walk_min', 0)}m")
+    lines.append("")
+
+    # Crowd levels
+    crowd = result.get("crowd", {})
+    for pk in parks:
+        c = crowd.get(pk)
+        if c:
+            pk_name = PARK_NAMES.get(pk, pk)
+            lines.append(f"  {pk_name} Crowd: {c.get('crowd_level', '?')}/10 ({c.get('label', '?')})")
+    if crowd:
+        lines.append("")
+
+    lines.append("  #  | Ride                                     | Walk | Wait | Ride | Time")
+    lines.append("  ---|------------------------------------------|------|------|------|---------------")
+
+    current_park = None
+    for s in result["itinerary"]["stops"]:
+        if s.get("type") == "park_hop":
+            from_name = PARK_NAMES.get(s["from_park"], s["from_park"])
+            to_name = PARK_NAMES.get(s["to_park"], s["to_park"])
+            hop_line = f"  >> | PARK HOP: {from_name} -> {to_name}"
+            pad = 40 - len(f"PARK HOP: {from_name} -> {to_name}")
+            if pad < 0:
+                pad = 0
+            lines.append(
+                f"  >> | PARK HOP: {from_name} -> {to_name}{' ' * pad} | {s['walk_min']:>3}m |      |      |"
+            )
+            current_park = s["to_park"]
+            continue
+
+        ride_park = s.get("park", "")
+        if ride_park != current_park:
+            pk_name = PARK_NAMES.get(ride_park, ride_park)
+            lines.append(f"  -- | --- {pk_name} ---")
+            current_park = ride_park
+
+        tag = " *" if s.get("is_must_ride") else ""
+        sub = f" (sub for {s['substituted_for']})" if s.get("substituted_for") else ""
+        suffix = f"{tag}{sub}"
+        base_name = s["name"]
+        max_base = 40 - len(suffix)
+        if max_base < 10:
+            max_base = 10
+        if len(base_name) > max_base:
+            base_name = base_name[:max_base - 3] + "..."
+        name = f"{base_name}{suffix}"
+        if len(name) > 40:
+            name = name[:37] + "..."
+        lines.append(
+            f"  {s['stop']:>2} | {name:<40} | {s['walk_min']:>3}m | {s['wait_min']:>3}m | {s['ride_min']:>3}m | {s['arrive_at']}-{s['finish_at']}"
+        )
+
+    lines.append("  ---|------------------------------------------|------|------|------|---------------")
+    sm = result["itinerary"]["summary"]
+    lines.append(f"  Total rides: {sm['total_rides']}")
+    lines.append(f"  Walk: {sm['total_walk_min']}m | Wait: {sm['total_wait_min']}m | Ride: {sm['total_ride_min']}m | Park hop: {sm['total_transition_min']}m")
+    hours = sm["total_min_used"] // 60
+    mins = sm["total_min_used"] % 60
+    lines.append(f"  Time used: {hours}h {mins:02d}m of {sm['total_hours']}h 00m")
+    lines.append("")
+    if any(s.get("is_must_ride") for s in result["itinerary"]["stops"] if s.get("type") != "park_hop"):
+        lines.append("  * = must-ride")
+    return "\n".join(lines)
+
+# ---------------------------------------------------------------------------
 # Save helper
 # ---------------------------------------------------------------------------
 def save_data(park="disneyland", dtype="waits"):
@@ -1205,8 +1633,9 @@ def interactive_menu():
     print("    4) children    - List all park entities")
     print("    5) closures    - Currently closed rides")
     print("    6) crowd-level - Current crowd level (1-10)")
-    print("    7) plan-route  - Optimal ride route planner")
-    print("    8) save        - Fetch and save data to disk")
+    print("    7) plan-route       - Optimal ride route planner")
+    print("    8) plan-route-multi - Cross-park day planner (DL + DCA)")
+    print("    9) save             - Fetch and save data to disk")
     print("    q) quit")
     print()
 
@@ -1224,7 +1653,7 @@ def interactive_menu():
         cmd_map = {
             "1": "waits", "2": "schedule", "3": "live", "4": "children",
             "5": "closures", "6": "crowd-level",
-            "7": "plan-route", "8": "save",
+            "7": "plan-route", "8": "plan-route-multi", "9": "save",
         }
         cmd = cmd_map.get(choice, choice)
 
@@ -1290,6 +1719,83 @@ def interactive_menu():
                 print(f"  Error: {e}", file=sys.stderr)
             continue
 
+        if cmd == "plan-route-multi":
+            # --- Parks order input ---
+            while True:
+                parks_str = input("  Parks in order [disneyland,dca]: ").strip() or "disneyland,dca"
+                parks_list = [p.strip() for p in parks_str.split(",") if p.strip()]
+                if len(parks_list) < 2:
+                    print("  Need at least 2 parks (e.g., disneyland,dca or dca,dl)")
+                    continue
+                bad = [p for p in parks_list if p.lower() not in QUEUE_TIMES_IDS]
+                if bad:
+                    valid_parks = ", ".join(sorted(set(QUEUE_TIMES_IDS.keys())))
+                    print(f"  Invalid park(s): {', '.join(bad)}. Valid: {valid_parks}")
+                    continue
+                normalized = [_normalize_park(p) for p in parks_list]
+                if len(set(normalized)) < len(normalized):
+                    print("  Duplicate parks detected. Each park should appear only once.")
+                    continue
+                break
+
+            # --- Arrive time ---
+            while True:
+                arrive = input("  Arrive time HH:MM [09:00]: ").strip() or "09:00"
+                try:
+                    today = datetime.now().strftime("%Y-%m-%d")
+                    datetime.strptime(f"{today} {arrive}", "%Y-%m-%d %H:%M")
+                    break
+                except ValueError:
+                    print(f"  Invalid time: '{arrive}'. Use HH:MM 24-hour format (e.g., 09:00, 14:30)")
+
+            # --- Total hours ---
+            while True:
+                hours_str = input("  Total hours across all parks [10]: ").strip() or "10"
+                try:
+                    hours_val = float(hours_str)
+                    if hours_val <= 0:
+                        print(f"  Invalid duration: {hours_str}h. Must be greater than 0.")
+                        continue
+                    break
+                except ValueError:
+                    print(f"  Invalid duration: '{hours_str}'. Enter a number (e.g., 10, 8.5)")
+
+            # --- Split hours ---
+            split_val = None
+            split_str = input(f"  Hours per park (comma-separated, or Enter for auto): ").strip()
+            if split_str:
+                split_parts = [s.strip() for s in split_str.split(",") if s.strip()]
+                try:
+                    split_val = [float(s) for s in split_parts]
+                    if len(split_val) != len(parks_list):
+                        print(f"  Note: Expected {len(parks_list)} values, got {len(split_val)}. Using auto-split.")
+                        split_val = None
+                except ValueError:
+                    print("  Note: Could not parse split values. Using auto-split.")
+                    split_val = None
+
+            # --- Must-rides with park prefix ---
+            must_str = input("  Must-rides (park:Ride, e.g., dl:Space Mountain,dca:Radiator Springs): ").strip()
+            must_list = [r.strip() for r in must_str.split(",") if r.strip()] if must_str else None
+
+            try:
+                result = plan_route_multi(parks_list, arrive, hours_val, split_val, must_list)
+                if "error" in result:
+                    print(f"  {result['error']}")
+                else:
+                    print(format_multi_itinerary(result))
+                    if result.get("warnings"):
+                        for w in result["warnings"]:
+                            print(f"  Warning: {w}")
+                    for pk, closed in result.get("closed_rides", {}).items():
+                        if closed:
+                            pk_name = PARK_NAMES.get(pk, pk)
+                            print(f"  ({len(closed)} rides closed at {pk_name})")
+                    print(f"  Data fetched: {result['timestamp']}")
+            except Exception as e:
+                print(f"  Error: {e}", file=sys.stderr)
+            continue
+
         if cmd == "save":
             park = input("  Park [disneyland]: ").strip() or "disneyland"
             dtype = input("  Data type [waits]: ").strip() or "waits"
@@ -1322,7 +1828,7 @@ def interactive_menu():
             "crowd-level": fetch_crowd_level,
         }
         if cmd not in funcs:
-            print("  Unknown command. Try a number 1-8 or a command name.")
+            print("  Unknown command. Try a number 1-9 or a command name.")
             continue
 
         park = input("  Park [disneyland]: ").strip() or "disneyland"
@@ -1380,6 +1886,49 @@ def main():
             sys.exit(1)
         return
 
+    if command == "plan-route-multi":
+        parks_arg = "disneyland,dca"
+        arrive = "09:00"
+        hours = 10
+        split_arg = None
+        must_rides = None
+        validate_only = False
+        i = 2
+        while i < len(sys.argv):
+            arg = sys.argv[i]
+            if arg == "--parks" and i + 1 < len(sys.argv):
+                parks_arg = sys.argv[i + 1]; i += 2
+            elif arg == "--arrive" and i + 1 < len(sys.argv):
+                arrive = sys.argv[i + 1]; i += 2
+            elif arg == "--hours" and i + 1 < len(sys.argv):
+                hours = float(sys.argv[i + 1]); i += 2
+            elif arg == "--split" and i + 1 < len(sys.argv):
+                split_arg = [s.strip() for s in sys.argv[i + 1].split(",")]
+                i += 2
+            elif arg == "--must-rides" and i + 1 < len(sys.argv):
+                must_rides = [r.strip() for r in sys.argv[i + 1].split(",")]
+                i += 2
+            elif arg == "--validate":
+                validate_only = True; i += 1
+            else:
+                i += 1
+        parks_list = [p.strip() for p in parks_arg.split(",") if p.strip()]
+        if validate_only:
+            vresult = validate_multi_plan_inputs(parks_list, arrive, hours, split_arg, must_rides)
+            print(json.dumps(vresult, indent=2))
+            sys.exit(0 if vresult["valid"] else 1)
+        try:
+            result = plan_route_multi(parks_list, arrive, hours, split_arg, must_rides)
+            if "error" in result:
+                print(f"Error: {result['error']}", file=sys.stderr)
+                sys.exit(1)
+            print(json.dumps(result, indent=2))
+            print(format_multi_itinerary(result))
+        except Exception as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+        return
+
     park = sys.argv[2].lower() if len(sys.argv) > 2 else "disneyland"
 
     if command == "save":
@@ -1416,7 +1965,7 @@ def main():
 
     if command not in funcs:
         print(f"Unknown command: {command}", file=sys.stderr)
-        print(f"Available: {', '.join(funcs)}, schedule, plan-route, save, help", file=sys.stderr)
+        print(f"Available: {', '.join(funcs)}, schedule, plan-route, plan-route-multi, save, help", file=sys.stderr)
         sys.exit(1)
 
     if park.lower() not in QUEUE_TIMES_IDS and park.lower() not in THEMEPARKS_IDS:
