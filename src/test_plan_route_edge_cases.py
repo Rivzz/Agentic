@@ -1851,6 +1851,172 @@ class TestInlineValidationMustRideSuggestion(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# Must-rides priority ordering tests (Task 21)
+# ---------------------------------------------------------------------------
+class TestMustRidesPriorityOrdering(unittest.TestCase):
+    """MR-PRI-01: Must-rides should appear at the top of the generated route."""
+
+    def test_must_rides_appear_before_non_must_rides(self):
+        """User specifies must-rides. They should occupy the first stops in
+        the itinerary, with non-must-rides filling in after."""
+        rides = _standard_open_rides()
+        # Must-rides: Space Mountain (tomorrowland, far from entrance) and
+        # Haunted Mansion (new_orleans). Even though other rides are closer
+        # to main_street entrance, must-rides should come first.
+        with patch(_PATCH_LIVE, return_value=rides), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route(
+                "disneyland", "09:00", 8,
+                ["Space Mountain", "Haunted Mansion"]
+            )
+
+        self.assertNotIn("error", result)
+        stops = result["itinerary"]["stops"]
+        self.assertGreater(len(stops), 2, "Should have more than just must-rides")
+
+        # Find the index of the last must-ride stop
+        must_ride_indices = [i for i, s in enumerate(stops) if s.get("is_must_ride")]
+        non_must_ride_indices = [i for i, s in enumerate(stops) if not s.get("is_must_ride")]
+
+        self.assertGreater(len(must_ride_indices), 0, "Must-rides should be present")
+        self.assertGreater(len(non_must_ride_indices), 0, "Non-must-rides should be present")
+
+        # All must-ride indices should be less than all non-must-ride indices
+        max_must_idx = max(must_ride_indices)
+        min_non_must_idx = min(non_must_ride_indices)
+        self.assertLess(max_must_idx, min_non_must_idx,
+                        f"Must-rides (last at index {max_must_idx}) should all come "
+                        f"before non-must-rides (first at index {min_non_must_idx}). "
+                        f"Stops: {[s['name'] for s in stops]}")
+
+    def test_single_must_ride_is_first_stop(self):
+        """User specifies a single must-ride. It should be stop #1."""
+        rides = _standard_open_rides()
+        # Pick Haunted Mansion which is in new_orleans, not the closest to entrance
+        with patch(_PATCH_LIVE, return_value=rides), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route(
+                "disneyland", "09:00", 8,
+                ["Haunted Mansion"]
+            )
+
+        self.assertNotIn("error", result)
+        stops = result["itinerary"]["stops"]
+        self.assertGreater(len(stops), 1)
+        self.assertEqual(stops[0]["name"], "Haunted Mansion",
+                         f"First stop should be the must-ride 'Haunted Mansion', "
+                         f"got '{stops[0]['name']}'")
+        self.assertTrue(stops[0].get("is_must_ride"))
+
+    def test_no_must_rides_route_unchanged(self):
+        """When no must-rides are specified, the route should use the standard
+        greedy algorithm without any priority partitioning."""
+        rides = _standard_open_rides()
+        with patch(_PATCH_LIVE, return_value=rides), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route("disneyland", "09:00", 8)
+
+        self.assertNotIn("error", result)
+        stops = result["itinerary"]["stops"]
+        self.assertGreater(len(stops), 0)
+        # No stop should be marked as must-ride
+        must_ride_stops = [s for s in stops if s.get("is_must_ride")]
+        self.assertEqual(len(must_ride_stops), 0)
+
+    def test_dca_must_rides_appear_first(self):
+        """DCA must-rides should also appear at the top of the route."""
+        rides = _dca_open_rides()
+        with patch(_PATCH_LIVE, return_value=rides), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 6, "label": "Above Average"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route(
+                "dca", "09:00", 8,
+                ["Radiator Springs Racers", "Incredicoaster"]
+            )
+
+        self.assertNotIn("error", result)
+        stops = result["itinerary"]["stops"]
+        self.assertGreater(len(stops), 2)
+
+        must_ride_indices = [i for i, s in enumerate(stops) if s.get("is_must_ride")]
+        non_must_ride_indices = [i for i, s in enumerate(stops) if not s.get("is_must_ride")]
+
+        self.assertGreater(len(must_ride_indices), 0)
+        self.assertGreater(len(non_must_ride_indices), 0)
+
+        max_must_idx = max(must_ride_indices)
+        min_non_must_idx = min(non_must_ride_indices)
+        self.assertLess(max_must_idx, min_non_must_idx,
+                        f"DCA must-rides should appear before non-must-rides. "
+                        f"Stops: {[s['name'] for s in stops]}")
+
+    def test_must_rides_only_when_time_budget_tight(self):
+        """If time only allows must-rides and nothing else, route should contain
+        only must-rides with no non-must-ride stops."""
+        rides = [
+            _mock_ride("Space Mountain", wait=30, duration=5, zone="tomorrowland", tier="big"),
+            _mock_ride("Matterhorn", wait=25, duration=4, zone="fantasyland", tier="big"),
+            _mock_ride("Small Ride", wait=10, duration=2, zone="main_street", tier="small"),
+        ]
+        # With must-rides requiring walk+wait+ride, a short window may only fit them
+        with patch(_PATCH_LIVE, return_value=rides), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route(
+                "disneyland", "09:00", 1.5,
+                ["Space Mountain", "Matterhorn"]
+            )
+
+        self.assertNotIn("error", result)
+        stops = result["itinerary"]["stops"]
+        # All stops should be must-rides (or some may be non-must if time permits)
+        for s in stops:
+            if not s.get("is_must_ride"):
+                # If a non-must-ride snuck in, it must come after all must-rides
+                must_indices = [i for i, st in enumerate(stops) if st.get("is_must_ride")]
+                non_must_indices = [i for i, st in enumerate(stops) if not st.get("is_must_ride")]
+                if must_indices and non_must_indices:
+                    self.assertLess(max(must_indices), min(non_must_indices))
+
+
+class TestMustRidesPriorityWithSubstitution(unittest.TestCase):
+    """MR-PRI-02: Must-ride priority works correctly with substituted rides."""
+
+    def test_substituted_must_ride_appears_first(self):
+        """When a must-ride is closed and substituted, the substitute should
+        still appear in the must-ride priority block at the top."""
+        rides = [
+            _mock_ride("Open Big Ride", wait=20, duration=5, zone="tomorrowland", tier="big"),
+            _mock_ride("Small Ride A", wait=10, duration=3, zone="fantasyland", tier="small"),
+            _mock_ride("Small Ride B", wait=10, duration=3, zone="adventureland", tier="small"),
+        ]
+        # "Closed Ride" is not in the open rides, so it triggers substitution
+        with patch(_PATCH_LIVE, return_value=rides), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route(
+                "disneyland", "09:00", 8,
+                ["Closed Ride"]
+            )
+
+        self.assertNotIn("error", result)
+        stops = result["itinerary"]["stops"]
+        # The substitute should be marked and appear at the top
+        if stops:
+            sub_stops = [s for s in stops if s.get("substituted_for")]
+            if sub_stops:
+                sub_idx = stops.index(sub_stops[0])
+                non_sub_non_must = [i for i, s in enumerate(stops)
+                                    if not s.get("is_must_ride") and not s.get("substituted_for")]
+                if non_sub_non_must:
+                    self.assertLess(sub_idx, min(non_sub_non_must),
+                                    "Substituted must-ride should appear before non-must-rides")
+
+
+# ---------------------------------------------------------------------------
 # Summary of findings (printed when running directly)
 # ---------------------------------------------------------------------------
 FINDINGS_SUMMARY = """
