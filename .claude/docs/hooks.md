@@ -28,7 +28,9 @@ Injects the contents of three project files as mandatory context on every turn:
 
 Files exceeding their limit are truncated with a `[truncated]` marker. Total hook output stays under ~10,000 chars (Claude Code's hook output limit).
 
-**Timestamp handoff:** Also writes `.claude/hooks/.last_prompt_time` (Unix epoch float) and resets `.claude/hooks/.stop_block_count` — both used by the Stop hook below. **Exception:** if the prompt contains `--q`, the marker and counter reset are skipped, which causes the Stop hook to let the response through without requiring a `claude-progress.txt` update (quick question mode).
+**Timestamp handoff:** Also writes `.claude/hooks/.last_prompt_time` (Unix epoch float) and resets `.claude/hooks/.stop_block_count` — both used by the Stop hook below. **Exceptions** (marker/counter are skipped, so the Stop hook lets the response through):
+- The prompt contains `--q` (quick question mode)
+- No task in `tasks.json` has `"category": "in-progress"` (no active work — enforcement is unnecessary)
 
 ## 3. `enforce_updates.py` — Stop Gate
 
@@ -44,9 +46,9 @@ Checks whether `claude-progress.txt` was modified after the timestamp written by
 
 ```
 User prompt
-  → review_context.py checks for --q flag
-      → --q present: skip marker/counter, context injection still runs
-      → --q absent:  write .last_prompt_time, reset .stop_block_count
+  → review_context.py checks for --q flag and active tasks
+      → --q present OR no in-progress task: skip marker/counter, context injection still runs
+      → otherwise: write .last_prompt_time, reset .stop_block_count
   → review_context.py injects file contents as context
   → user_prompt_submit.py checks for dangerous patterns
   → Claude works...

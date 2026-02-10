@@ -59,6 +59,20 @@ def main() -> None:
     prompt_text = payload.get("prompt", "")
     quick_mode = "--q" in prompt_text
 
+    # Also skip enforcement if no task is currently in-progress
+    if not quick_mode:
+        tasks_path = os.path.join(project_root, "tasks.json")
+        try:
+            with open(tasks_path, "r", encoding="utf-8") as f:
+                tasks = json.load(f)
+            has_active_task = any(
+                t.get("category") == "in-progress" for t in tasks
+            )
+        except (FileNotFoundError, json.JSONDecodeError, OSError):
+            has_active_task = False
+        if not has_active_task:
+            quick_mode = True
+
     if not quick_mode:
         try:
             with open(marker_file, "w") as f:
