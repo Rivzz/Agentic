@@ -2,7 +2,7 @@
 Last updated: 2026-02-10
 
 ### Current State
-Project has a working CLI with ASCII Mickey ears header, crowd level
+Project has a working CLI with redesigned ASCII Mickey ears header, crowd level
 calculation, optimal ride route planner, non-ride attraction filtering,
 edge-case test suite, DCA trip planning, all 10 plan-route improvement
 recommendations, schedule date filter, inline input validation, and
@@ -53,20 +53,15 @@ consolidated schedule/hours command.
   .claude/scripts/init.sh      - Initialization script (generates CLI)
   .claude/skills/              - Skill definitions (disney-data, claude-progress, tasks)
   .claude/hooks/               - Safety hooks (submit gate, context injection, stop gate)
-  src/disney_cli.py            - Main CLI executable (~1392 lines)
-  src/test_plan_route_edge_cases.py - Edge-case test suite (100 tests)
+  src/disney_cli.py            - Main CLI executable (~1396 lines)
+  src/test_plan_route_edge_cases.py - Edge-case test suite (106 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
-  tasks.json                   - Task tracker (23 tasks: 22 functional, 1 planned)
+  tasks.json                   - Task tracker (23 tasks: 23 functional, 0 planned)
   claude-progress.txt          - This file
 
 ### Tasks Reference (auto-generated from tasks.json)
-Tasks 1-16: [functional] with passes: true (original + improvements)
-Task 17: [functional] "Display park operating hours" - PASSES
-Task 18: [functional] "Allow for DCA trip planning" - PASSES
-Task 19: [functional] "Schedule date filter" - PASSES
-Task 20: [functional] "Inline input validation for plan-route" - PASSES
-Task 21: [functional] "Prioritize must-rides at top of route" - PASSES
-Task 22: [planned] "Reformat Mickey Ears ASCII logo"
+Tasks 1-21: [functional] with passes: true (original + improvements)
+Task 22: [functional] "Reformat Mickey Ears ASCII logo" - PASSES
 Task 23: [functional] "Consolidate hours and schedule commands" - PASSES
 
 ### Key Technical Notes
@@ -79,9 +74,9 @@ Task 23: [functional] "Consolidate hours and schedule commands" - PASSES
 - Unknown rides from API get defaults: 3 min duration, "small" tier, "unknown" zone
 - validate_plan_inputs() checks park, time, duration, must-rides offline
 - Interactive plan-route validates each input inline as entered
-- 'hours' command consolidated into 'schedule' (Task 23): schedule with no date
-  defaults to today, producing equivalent output. Park hours in plan-route
-  itinerary now derived via _extract_park_hours_from_schedule()
+- 'hours' command consolidated into 'schedule' (Task 23)
+- Mickey ASCII art: 21-line three-circle design, algorithmically generated and
+  hand-tuned, perfectly symmetric around column 27 within 56-char header border
 
 ### Suggested Future Tasks
 - Historical wait time tracking: periodic data collection + trend analysis

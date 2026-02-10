@@ -335,7 +335,7 @@
     "passes": true
   },
   {
-    "category": "planned",
+    "category": "functional",
     "description": "Reformat Mickey Ears ASCII logo - Redesign the ASCII art Mickey ears at the top of the interactive menu to better resemble a mouse silhouette with distinct round ears, a rounder head shape, and improved proportions that are immediately recognizable as Mickey Mouse.",
     "steps": [
       "Study the current ASCII art in interactive_menu() and identify why it does not clearly read as a mouse (ears too small, head shape too flat, no clear separation between ears and head)",
