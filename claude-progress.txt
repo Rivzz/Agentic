@@ -4,48 +4,40 @@ Last updated: 2026-02-09
 ### Current State
 Project has a working CLI with ASCII Mickey ears header, crowd level
 calculation, optimal ride route planner, non-ride attraction filtering,
-edge-case test suite, and all 10 plan-route improvement recommendations
-implemented. 17 tasks completed (16 prior + 1 this session). Test suite:
-52 unit tests (37 original + 15 new DCA-specific tests), all passing.
-1 planned task remaining in tasks.json (Task 17: Display park operating hours).
+edge-case test suite, park operating hours command, DCA trip planning,
+and all 10 plan-route improvement recommendations implemented.
+18 tasks completed (all functional). Test suite: 52 unit tests, all passing.
+No planned tasks remain in tasks.json -- awaiting new task direction.
 
 ### What Was Done This Session
+- Ran start-of-context procedure; discovered Task 17 (Display park operating
+  hours) was already completed and merged by another agent via PR #6
+- Updated tasks.json to mark Task 17 as functional with passes: true
+  (was stale "planned" state from prior session)
+- No code changes this session -- all 18 tasks are now functional
+- Awaiting user direction for new tasks
+
+### Previous Session
 - Completed Task 18: "Allow for DCA trip planning"
 - Fetched live DCA data from Queue-Times API (park id 17) and compared
   against PARK_RIDES["dca"] -- all 17 rides accounted for
-- Fixed Guardians of the Galaxy zone from "hollywood_land" to "avengers_campus"
-  (ride was moved to Avengers Campus area in the real park)
-- Fixed Little Mermaid name from "Little Mermaid - Ariel's Undersea Adventure"
-  to "The Little Mermaid - Ariel's Undersea Adventure" to match API exactly
-- Verified all DCA zone pairs in PARK_ZONES["dca"] have complete coverage
-  (7 ride zones + buena_vista_street entrance + pacific_wharf waypoint)
-- Verified all DCA non-ride attractions (10 entries) are in EXCLUDED_ATTRACTIONS
-- Added 15 new DCA-specific unit tests across 4 test classes:
-  - TestDCAMustRides: must-ride selection, zone walking times, entrance zone
-  - TestDCASpecialCharacterRideNames: colon, comma, exclamation matching
-  - TestDCAExcludedAttractions: exclusion set, mock API filtering
-  - TestDCAValidateInputs: validation, zone coverage, metadata correctness
-- Mirrored all changes to init.sh (Guardians zone, Little Mermaid name)
-- All 52 tests pass, Python syntax validated on both files
-
-### Previous Session
-- Ran Taskman start-of-context, confirmed 16 functional tasks
-- Added Tasks 17 and 18 as planned tasks to tasks.json
-- No code changes that session, only task planning
+- Fixed Guardians of the Galaxy zone, Little Mermaid name to match API
+- Added 15 new DCA-specific unit tests, all passing
+- Mirrored all changes to init.sh
 
 ### Project Structure
   .claude/scripts/init.sh      - Initialization script (generates CLI)
   .claude/skills/              - Skill definitions (disney-data, claude-progress, tasks)
   .claude/hooks/               - Safety hooks (submit gate, context injection, stop gate)
-  src/disney_cli.py            - Main CLI executable (~1050 lines)
+  src/disney_cli.py            - Main CLI executable (~1300 lines)
   src/test_plan_route_edge_cases.py - Edge-case test suite (52 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
-  tasks.json                   - Task tracker (18 tasks: 17 functional, 1 planned)
+  tasks.json                   - Task tracker (18 tasks, all functional)
   claude-progress.txt          - This file
 
 ### Tasks Reference (tasks.json)
 Tasks 1-16: [functional] with passes: true (original + improvements)
-Task 17: [planned] "Display park operating hours" - new 'hours' CLI command
+Task 17: [functional] "Display park operating hours" - PASSES (completed by another agent, PR #6)
 Task 18: [functional] "Allow for DCA trip planning" - PASSES
 
 ### Key Technical Notes
@@ -56,8 +48,13 @@ Task 18: [functional] "Allow for DCA trip planning" - PASSES
 - Zone-based walking times (not per-ride matrix) for maintainability
 - Unknown rides from API get defaults: 3 min duration, "small" tier, "unknown" zone
 - validate_plan_inputs() checks park, time, duration, must-rides offline
-- DCA now fully validated: 17 rides, 8 zones (7 ride zones + pacific_wharf),
-  Guardians correctly in avengers_campus, all zone pairs covered
-- API ride names confirmed matching: "The Little Mermaid" (with "The" prefix),
-  Pixar Pal-A-Round variants handled by partial matching
-- Next agent should pick up Task 17 (Display park operating hours)
+- Park hours command: fetches ThemeParks.wiki schedule, converts UTC to Pacific,
+  handles DST, shows operating + extra hours, integrated into plan-route header
+- DCA fully validated: 17 rides, 8 zones, all zone pairs covered
+
+### Suggested Future Tasks
+- Historical wait time tracking: periodic data collection + trend analysis
+- Wait time alerts: notify when a specific ride drops below a threshold
+- Multi-day trip planner: optimize across multiple park days
+- Weather integration: factor weather conditions into crowd predictions
+- Mobile-friendly output: format itinerary for SMS/messaging

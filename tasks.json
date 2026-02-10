@@ -237,7 +237,7 @@
     "passes": true
   },
   {
-    "category": "planned",
+    "category": "functional",
     "description": "Display park operating hours - Add a new 'hours' CLI command that fetches and displays today's park operating hours (open/close times) for Disneyland and DCA. Show formatted schedule from the ThemeParks.wiki schedule API. Integrate hours display into plan-route output so users see park hours alongside their itinerary. Accessible from both interactive menu and command-line args.",
     "steps": [
       "Add fetch_park_hours() function that calls the ThemeParks.wiki schedule endpoint and extracts today's operating hours (opening/closing times) for the specified park",
@@ -254,7 +254,7 @@
       "Validate: CLI help output includes the hours command",
       "Validate: python -m pytest runs all tests without failures"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "functional",
