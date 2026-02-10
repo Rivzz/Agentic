@@ -45,6 +45,7 @@ Usage:
   python disney_cli.py children [park]  # list all child entities
   python disney_cli.py closures [park]  # show currently closed rides
   python disney_cli.py crowd-level [park] # current crowd level (1-10)
+  python disney_cli.py hours [park]     # today's park operating hours
   python disney_cli.py plan-route [flags] # optimal ride route planner
   python disney_cli.py save [park] [type] # fetch and save to data/raw/
 
@@ -312,6 +313,132 @@ def fetch_closures(park="disneyland"):
         if e.get("status") == "CLOSED" and e.get("entityType") in ("ATTRACTION", "RIDE")
     ]
     return {"park": park, "timestamp": datetime.now().isoformat(), "closed_rides": closed, "count": len(closed)}
+
+PARK_NAMES = {
+    "disneyland": "Disneyland Park",
+    "dl": "Disneyland Park",
+    "dca": "Disney California Adventure",
+}
+
+# Pacific Time offset from UTC (standard: -8, daylight: -7)
+# Python stdlib has no timezone database, so we approximate DST:
+# DST runs from second Sunday of March to first Sunday of November
+def _is_pacific_dst(dt):
+    year = dt.year
+    # Second Sunday of March
+    mar1 = datetime(year, 3, 1)
+    march_sun2 = 14 - (mar1.weekday() + 1) % 7  # day of month for 2nd Sunday
+    dst_start = datetime(year, 3, march_sun2, 2, 0)
+    # First Sunday of November
+    nov1 = datetime(year, 11, 1)
+    nov_sun1 = 7 - (nov1.weekday() + 1) % 7
+    if nov_sun1 == 0:
+        nov_sun1 = 7
+    dst_end = datetime(year, 11, nov_sun1, 2, 0)
+    return dst_start <= dt < dst_end
+
+def _utc_to_pacific(dt_str):
+    if not dt_str:
+        return None
+    dt_str = dt_str.replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(dt_str)
+    except ValueError:
+        return None
+    if dt.tzinfo is not None:
+        utc_naive = datetime.utcfromtimestamp(dt.timestamp())
+    else:
+        utc_naive = dt
+    offset_hours = -7 if _is_pacific_dst(utc_naive) else -8
+    pacific = utc_naive + timedelta(hours=offset_hours)
+    return pacific
+
+def fetch_park_hours(park="disneyland"):
+    sched = fetch_schedule(park)
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    park_name = PARK_NAMES.get(park.lower(), park)
+
+    entries = []
+    for entry in sched.get("schedule", []):
+        if entry.get("date") != today_str:
+            continue
+        stype = entry.get("type", "")
+        open_str = entry.get("openingTime", "")
+        close_str = entry.get("closingTime", "")
+        open_pt = _utc_to_pacific(open_str)
+        close_pt = _utc_to_pacific(close_str)
+        entries.append({
+            "type": stype,
+            "opening_time": open_pt.strftime("%I:%M %p") if open_pt else None,
+            "closing_time": close_pt.strftime("%I:%M %p") if close_pt else None,
+            "opening_dt": open_pt,
+            "closing_dt": close_pt,
+            "raw_opening": open_str,
+            "raw_closing": close_str,
+        })
+
+    operating = [e for e in entries if e["type"] == "OPERATING"]
+    extras = [e for e in entries if e["type"] != "OPERATING"]
+
+    result = {
+        "park": park,
+        "park_name": park_name,
+        "date": today_str,
+        "timestamp": datetime.now().isoformat(),
+        "is_open_today": len(operating) > 0,
+        "operating_hours": [],
+        "extra_hours": [],
+    }
+
+    for op in operating:
+        hours_info = {
+            "opening_time": op["opening_time"],
+            "closing_time": op["closing_time"],
+        }
+        if op["opening_dt"] and op["closing_dt"]:
+            diff = (op["closing_dt"] - op["opening_dt"]).total_seconds() / 3600
+            hours_info["total_hours"] = round(diff, 1)
+        result["operating_hours"].append(hours_info)
+
+    for ex in extras:
+        result["extra_hours"].append({
+            "type": ex["type"],
+            "opening_time": ex["opening_time"],
+            "closing_time": ex["closing_time"],
+        })
+
+    return result
+
+def format_park_hours(hours_data):
+    lines = []
+    lines.append("")
+    lines.append(f"  {hours_data['park_name']}")
+    lines.append(f"  {hours_data['date']}")
+    lines.append("  " + "-" * 40)
+
+    if not hours_data["is_open_today"]:
+        lines.append("  Park is CLOSED today")
+        lines.append("")
+        return "\n".join(lines)
+
+    for op in hours_data["operating_hours"]:
+        open_t = op["opening_time"] or "N/A"
+        close_t = op["closing_time"] or "N/A"
+        lines.append(f"  Open:  {open_t}")
+        lines.append(f"  Close: {close_t}")
+        if "total_hours" in op:
+            h = int(op["total_hours"])
+            m = int((op["total_hours"] - h) * 60)
+            lines.append(f"  Total: {h}h {m:02d}m")
+
+    for ex in hours_data["extra_hours"]:
+        label = ex["type"].replace("_", " ").title()
+        open_t = ex["opening_time"] or "N/A"
+        close_t = ex["closing_time"] or "N/A"
+        lines.append(f"  {label}: {open_t} - {close_t}")
+
+    lines.append("")
+    return "\n".join(lines)
 
 def calculate_crowd_level(avg_wait):
     """Calculate crowd level on a 1-10 scale from average wait time.
@@ -642,9 +769,23 @@ def build_itinerary(route, park, arrive_str, duration_hours):
         },
     }
 
-def format_itinerary(itinerary, crowd=None):
+def format_itinerary(itinerary, crowd=None, park_hours=None):
     """Format itinerary as a readable table string for display."""
     lines = [""]
+    if park_hours and park_hours.get("is_open_today"):
+        for op in park_hours.get("operating_hours", []):
+            open_t = op.get("opening_time", "N/A")
+            close_t = op.get("closing_time", "N/A")
+            lines.append(f"  Park Hours: {open_t} - {close_t}")
+        for ex in park_hours.get("extra_hours", []):
+            label = ex["type"].replace("_", " ").title()
+            open_t = ex.get("opening_time", "N/A")
+            close_t = ex.get("closing_time", "N/A")
+            lines.append(f"  {label}: {open_t} - {close_t}")
+        lines.append("")
+    elif park_hours and not park_hours.get("is_open_today"):
+        lines.append("  Park Hours: CLOSED today")
+        lines.append("")
     lines.append("  #  | Ride                                     | Walk | Wait | Ride | Time")
     lines.append("  ---|------------------------------------------|------|------|------|---------------")
     for s in itinerary["stops"]:
@@ -897,6 +1038,11 @@ def plan_route(park="disneyland", arrive_time="09:00", duration_hours=8, must_ri
     except Exception:
         crowd = None
 
+    try:
+        park_hours = fetch_park_hours(park)
+    except Exception:
+        park_hours = None
+
     return {
         "park": park,
         "arrive_time": arrive_time,
@@ -909,6 +1055,7 @@ def plan_route(park="disneyland", arrive_time="09:00", duration_hours=8, must_ri
         "warnings": all_warnings,
         "closed_rides": closed,
         "crowd": crowd,
+        "park_hours": park_hours,
         "itinerary": itinerary,
     }
 
@@ -924,6 +1071,7 @@ def save_data(park="disneyland", dtype="waits"):
         "children": fetch_children,
         "closures": fetch_closures,
         "crowd-level": fetch_crowd_level,
+        "hours": fetch_park_hours,
         "plan-route": lambda p: plan_route(p),
     }
     if dtype not in funcs:
@@ -971,8 +1119,9 @@ def interactive_menu():
     print("    4) children    - List all park entities")
     print("    5) closures    - Currently closed rides")
     print("    6) crowd-level - Current crowd level (1-10)")
-    print("    7) plan-route  - Optimal ride route planner")
-    print("    8) save        - Fetch and save data to disk")
+    print("    7) hours       - Today's park operating hours")
+    print("    8) plan-route  - Optimal ride route planner")
+    print("    9) save        - Fetch and save data to disk")
     print("    q) quit")
     print()
 
@@ -989,7 +1138,8 @@ def interactive_menu():
 
         cmd_map = {
             "1": "waits", "2": "schedule", "3": "live", "4": "children",
-            "5": "closures", "6": "crowd-level", "7": "plan-route", "8": "save",
+            "5": "closures", "6": "crowd-level", "7": "hours",
+            "8": "plan-route", "9": "save",
         }
         cmd = cmd_map.get(choice, choice)
 
@@ -1019,7 +1169,7 @@ def interactive_menu():
                 if "error" in result:
                     print(f"  {result['error']}")
                 else:
-                    print(format_itinerary(result["itinerary"], result.get("crowd")))
+                    print(format_itinerary(result["itinerary"], result.get("crowd"), result.get("park_hours")))
                     if result.get("warnings"):
                         for w in result["warnings"]:
                             print(f"  Warning: {w}")
@@ -1039,6 +1189,15 @@ def interactive_menu():
                 print(f"  Error: {e}", file=sys.stderr)
             continue
 
+        if cmd == "hours":
+            park = input("  Park [disneyland]: ").strip() or "disneyland"
+            try:
+                result = fetch_park_hours(park)
+                print(format_park_hours(result))
+            except Exception as e:
+                print(f"  Error: {e}", file=sys.stderr)
+            continue
+
         funcs = {
             "waits": fetch_wait_times,
             "schedule": fetch_schedule,
@@ -1048,7 +1207,7 @@ def interactive_menu():
             "crowd-level": fetch_crowd_level,
         }
         if cmd not in funcs:
-            print("  Unknown command. Try a number 1-8 or a command name.")
+            print("  Unknown command. Try a number 1-9 or a command name.")
             continue
 
         park = input("  Park [disneyland]: ").strip() or "disneyland"
@@ -1100,7 +1259,7 @@ def main():
                 print(f"Error: {result['error']}", file=sys.stderr)
                 sys.exit(1)
             print(json.dumps(result, indent=2))
-            print(format_itinerary(result["itinerary"], result.get("crowd")))
+            print(format_itinerary(result["itinerary"], result.get("crowd"), result.get("park_hours")))
         except Exception as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
@@ -1111,6 +1270,15 @@ def main():
     if command == "save":
         dtype = sys.argv[3].lower() if len(sys.argv) > 3 else "waits"
         save_data(park, dtype)
+        return
+
+    if command == "hours":
+        try:
+            result = fetch_park_hours(park)
+            print(format_park_hours(result))
+        except Exception as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
         return
 
     funcs = {
@@ -1128,7 +1296,7 @@ def main():
 
     if command not in funcs:
         print(f"Unknown command: {command}", file=sys.stderr)
-        print(f"Available: {', '.join(funcs)}, plan-route, save, help", file=sys.stderr)
+        print(f"Available: {', '.join(funcs)}, hours, plan-route, save, help", file=sys.stderr)
         sys.exit(1)
 
     if park.lower() not in QUEUE_TIMES_IDS and park.lower() not in THEMEPARKS_IDS:

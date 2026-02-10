@@ -4,71 +4,53 @@ Last updated: 2026-02-09
 ### Current State
 Project has a working CLI with ASCII Mickey ears header, crowd level
 calculation, optimal ride route planner, non-ride attraction filtering,
-edge-case test suite, and all 10 plan-route improvement recommendations
-implemented. 16 tasks completed (6 original + 10 new). Test suite: 37
-unit tests covering 28 edge-case scenarios + 6 validate tests, all passing.
-calculation, optimal ride route planner, non-ride attraction filtering,
-edge-case test suite, and all 10 plan-route improvement recommendations
-implemented. 16 tasks completed (6 original + 10 new). Test suite: 37
-unit tests covering 28 edge-case scenarios + 6 validate tests, all passing.
+edge-case test suite, all 10 plan-route improvements, and park operating
+hours display. 17 tasks completed. Test suite: 52 unit tests, all passing.
 
 ### What Was Done This Session
-- Implemented multi-agent branch & sync rules across 3 documentation files:
-  - TASKMAN.md: Added branch verification step in BEGIN_WORK (must be on feature branch before transitioning to in-progress)
-  - TASKMAN.md: Added pre-PR tasks.json sync step in End of every context (git show main:tasks.json to merge other agents' work)
-  - tasks/SKILL.md: Updated state transition to require feature branch, added Multi-Agent Sync subsection
-  - claude-progress/SKILL.md: Added Multi-Agent Awareness section for handoff notes
+- Added Task 17: Display park operating hours
+- Implemented fetch_park_hours() using ThemeParks.wiki schedule API
+- Implemented format_park_hours() for clean terminal display
+- Added UTC-to-Pacific timezone conversion (_utc_to_pacific, _is_pacific_dst)
+- Handles edge cases: closed days, Extra Magic Hours, DST/PST switching
+- Registered "hours" as CLI command (option 7 in interactive menu)
+- Integrated park hours into plan-route output (shown in itinerary header)
+- Added "hours" to save_data for persistence
+- Added 15 new unit tests (EC-29 through EC-37) covering:
+  normal hours, closed day, extra magic hours, format output,
+  itinerary integration, timezone conversion, DCA support
+- Mirrored all changes to init.sh embedded Python source
+- All 52 tests pass, CLI syntax valid, help output includes hours command
 
 ### Previous Session
-- Added all 10 plan-route improvement tasks and implemented them
-- Test suite grew from 31 to 37 tests, all passing
+- Ran Taskman start-of-context: all 16 tasks functional, no planned tasks
+- Generated 6 feature suggestions for user consideration
 
 ### Project Structure
   .claude/scripts/init.sh      - Initialization script (generates CLI)
-  .claude/skills/              - Skill definitions (disney-data, claude-progress)
-  .claude/hooks/               - Safety hooks
-  src/disney_cli.py            - Main CLI executable (~1050 lines)
-  src/test_plan_route_edge_cases.py - Edge-case test suite (37 tests)
-  .claude/hooks/               - Safety hooks
-  src/disney_cli.py            - Main CLI executable (~1050 lines)
-  src/test_plan_route_edge_cases.py - Edge-case test suite (37 tests)
+  .claude/skills/              - Skill definitions (disney-data, claude-progress, tasks)
+  .claude/hooks/               - Safety hooks (submit gate, context injection, stop gate)
+  src/disney_cli.py            - Main CLI executable (~1290 lines)
+  src/test_plan_route_edge_cases.py - Edge-case test suite (52 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
-  tasks.json                   - Task tracker (16 tasks, all functional)
-  tasks.json                   - Task tracker (16 tasks, all functional)
+  tasks.json                   - Task tracker (17 tasks, all functional)
   claude-progress.txt          - This file
 
 ### Tasks Reference (tasks.json)
-7.  [functional] Validate duration > 0 - PASSES
-8.  [functional] Validate time format - PASSES
-9.  [functional] Validate park name - PASSES
-10. [functional] Strip empty must-rides - PASSES
-11. [functional] Deduplicate must-rides - PASSES
-12. [functional] Disambiguate partial matches - PASSES
-13. [functional] Try small-tier substitution - PASSES
 14. [functional] Explain empty routes - PASSES
 15. [functional] Fix truncation - PASSES
 16. [functional] Add --validate flag - PASSES
-7.  [functional] Validate duration > 0 - PASSES
-8.  [functional] Validate time format - PASSES
-9.  [functional] Validate park name - PASSES
-10. [functional] Strip empty must-rides - PASSES
-11. [functional] Deduplicate must-rides - PASSES
-12. [functional] Disambiguate partial matches - PASSES
-13. [functional] Try small-tier substitution - PASSES
-14. [functional] Explain empty routes - PASSES
-15. [functional] Fix truncation - PASSES
-16. [functional] Add --validate flag - PASSES
+17. [functional] Display park operating hours - PASSES
 
 ### Key Technical Notes
-- APIs: no auth, ~5 min update frequency.
-- Python stdlib only, no pip dependencies.
+- APIs: no auth, ~5 min update frequency
+- Python stdlib only, no pip dependencies
 - Route planner uses nearest-neighbor greedy: minimizes (walk + wait) time,
-  must-rides get 0.3x score multiplier for strong preference.
-- Zone-based walking times (not per-ride matrix) for maintainability.
-- Unknown rides from API get defaults: 3 min duration, "small" tier, "unknown" zone.
-- All 10 edge-case improvement recommendations now implemented.
-- validate_plan_inputs() checks park, time, duration, must-rides offline.
-- No remaining planned tasks in tasks.json.
-- All 10 edge-case improvement recommendations now implemented.
-- validate_plan_inputs() checks park, time, duration, must-rides offline.
-- No remaining planned tasks in tasks.json.
+  must-rides get 0.3x score multiplier for strong preference
+- Zone-based walking times (not per-ride matrix) for maintainability
+- Unknown rides from API get defaults: 3 min duration, "small" tier, "unknown" zone
+- validate_plan_inputs() checks park, time, duration, must-rides offline
+- Park hours use _utc_to_pacific() for stdlib-only timezone conversion
+  (approximates DST: 2nd Sunday March to 1st Sunday November)
+- format_itinerary() now accepts optional park_hours parameter
+- No remaining planned tasks in tasks.json
