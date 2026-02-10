@@ -8,8 +8,11 @@ description: Acquire raw Disneyland/DCA wait times and schedule data from free p
 Fetch raw JSON from two free, public, no-auth APIs for Disneyland Resort parks.
 
 ## Invocation Examples
+
 /disney-data -> Defaults to Disneyland wait times
+
 /disney-data dca schedule -> DCA schedule
+
 /disney-data dl live -> Disneyland live data
 
 ## API Reference
@@ -40,11 +43,15 @@ Live response shape: `{ liveData: [{ id, name, entityType, status, queue: { STAN
 Children response shape: `{ children: [{ id, name, entityType }] }`
 
 ### API usages
+
 Queue-Times.com data updates approximately every 5 minutes
+
 Queue-Times.com is used for schedule and live data
+
 ThemeParks.wiki is used for children requests
 
 ## When API fails
+
 Report which API returned an error, suggesting the user try again in a few minutes.
 
 ## Usage
@@ -54,8 +61,10 @@ Parse the user's argument to determine `<park>` and `<data-type>`, then run the 
 If no data-type is specified, default to `waits`. If no park is specified, default to `disneyland`.
 
 ## Python Execution
+
 Corresponding fetch skills for API data acquisition are found in fetch.py. Run this file for executions when needed.
 
 ## Data Attribution
+
 - Wait time data: **Powered by [Queue-Times.com](https://queue-times.com)**
 - Schedule/live data: **Powered by [ThemeParks.wiki](https://themeparks.wiki)**
