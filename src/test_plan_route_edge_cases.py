@@ -755,6 +755,285 @@ class TestSubstitutionChainExhaustion(unittest.TestCase):
         self.assertIn("Jungle Cruise", small_sub[0])
 
 
+class TestFetchParkHoursNormalDay(unittest.TestCase):
+    """EC-29: Park hours display for a normal operating day."""
+
+    def test_normal_operating_hours(self):
+        """Park is open with standard hours. Should display open/close times
+        and total hours of operation."""
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        mock_schedule = {
+            "schedule": [
+                {
+                    "date": today_str,
+                    "type": "OPERATING",
+                    "openingTime": f"{today_str}T16:00:00Z",
+                    "closingTime": f"{today_str}T05:00:00Z",
+                }
+            ]
+        }
+        with patch("disney_cli.fetch_schedule", return_value=mock_schedule):
+            result = disney_cli.fetch_park_hours("disneyland")
+
+        self.assertTrue(result["is_open_today"])
+        self.assertEqual(len(result["operating_hours"]), 1)
+        self.assertIsNotNone(result["operating_hours"][0]["opening_time"])
+        self.assertIsNotNone(result["operating_hours"][0]["closing_time"])
+        self.assertIn("total_hours", result["operating_hours"][0])
+        self.assertEqual(result["park_name"], "Disneyland Park")
+        self.assertEqual(result["date"], today_str)
+
+
+class TestFetchParkHoursClosedDay(unittest.TestCase):
+    """EC-30: Park hours display when park is closed for the day."""
+
+    def test_closed_day(self):
+        """Park has no OPERATING entry for today. Should show closed."""
+        mock_schedule = {
+            "schedule": [
+                {
+                    "date": "2099-01-01",
+                    "type": "OPERATING",
+                    "openingTime": "2099-01-01T16:00:00Z",
+                    "closingTime": "2099-01-01T05:00:00Z",
+                }
+            ]
+        }
+        with patch("disney_cli.fetch_schedule", return_value=mock_schedule):
+            result = disney_cli.fetch_park_hours("disneyland")
+
+        self.assertFalse(result["is_open_today"])
+        self.assertEqual(len(result["operating_hours"]), 0)
+
+
+class TestFetchParkHoursExtraMagic(unittest.TestCase):
+    """EC-31: Park hours with Extra Magic Hours or special events."""
+
+    def test_extra_hours_shown(self):
+        """Park has both OPERATING and EXTRA_HOURS entries for today.
+        Both should appear in the result."""
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        mock_schedule = {
+            "schedule": [
+                {
+                    "date": today_str,
+                    "type": "OPERATING",
+                    "openingTime": f"{today_str}T16:00:00Z",
+                    "closingTime": f"{today_str}T05:00:00Z",
+                },
+                {
+                    "date": today_str,
+                    "type": "EXTRA_HOURS",
+                    "openingTime": f"{today_str}T05:00:00Z",
+                    "closingTime": f"{today_str}T07:00:00Z",
+                },
+            ]
+        }
+        with patch("disney_cli.fetch_schedule", return_value=mock_schedule):
+            result = disney_cli.fetch_park_hours("disneyland")
+
+        self.assertTrue(result["is_open_today"])
+        self.assertEqual(len(result["operating_hours"]), 1)
+        self.assertEqual(len(result["extra_hours"]), 1)
+        self.assertEqual(result["extra_hours"][0]["type"], "EXTRA_HOURS")
+
+
+class TestFormatParkHoursNormal(unittest.TestCase):
+    """EC-32: format_park_hours display for normal operating day."""
+
+    def test_format_includes_times(self):
+        """Formatted output should include park name, date, open and close times."""
+        hours_data = {
+            "park": "disneyland",
+            "park_name": "Disneyland Park",
+            "date": "2026-02-09",
+            "timestamp": "2026-02-09T12:00:00",
+            "is_open_today": True,
+            "operating_hours": [
+                {"opening_time": "08:00 AM", "closing_time": "12:00 AM", "total_hours": 16.0}
+            ],
+            "extra_hours": [],
+        }
+        output = disney_cli.format_park_hours(hours_data)
+
+        self.assertIn("Disneyland Park", output)
+        self.assertIn("2026-02-09", output)
+        self.assertIn("08:00 AM", output)
+        self.assertIn("12:00 AM", output)
+        self.assertIn("16h 00m", output)
+
+
+class TestFormatParkHoursClosed(unittest.TestCase):
+    """EC-33: format_park_hours display when park is closed."""
+
+    def test_format_closed_day(self):
+        """Formatted output should show CLOSED when park is not open."""
+        hours_data = {
+            "park": "disneyland",
+            "park_name": "Disneyland Park",
+            "date": "2026-02-09",
+            "timestamp": "2026-02-09T12:00:00",
+            "is_open_today": False,
+            "operating_hours": [],
+            "extra_hours": [],
+        }
+        output = disney_cli.format_park_hours(hours_data)
+
+        self.assertIn("CLOSED", output)
+        self.assertIn("Disneyland Park", output)
+
+
+class TestFormatParkHoursExtra(unittest.TestCase):
+    """EC-34: format_park_hours display with Extra Magic Hours."""
+
+    def test_format_extra_hours_shown(self):
+        """Formatted output should show extra hours alongside operating hours."""
+        hours_data = {
+            "park": "disneyland",
+            "park_name": "Disneyland Park",
+            "date": "2026-02-09",
+            "timestamp": "2026-02-09T12:00:00",
+            "is_open_today": True,
+            "operating_hours": [
+                {"opening_time": "08:00 AM", "closing_time": "12:00 AM", "total_hours": 16.0}
+            ],
+            "extra_hours": [
+                {"type": "EXTRA_HOURS", "opening_time": "12:00 AM", "closing_time": "02:00 AM"}
+            ],
+        }
+        output = disney_cli.format_park_hours(hours_data)
+
+        self.assertIn("08:00 AM", output)
+        self.assertIn("12:00 AM", output)
+        self.assertIn("Extra Hours", output)
+        self.assertIn("02:00 AM", output)
+
+
+class TestFormatItineraryWithParkHours(unittest.TestCase):
+    """EC-35: format_itinerary includes park hours when provided."""
+
+    def test_itinerary_shows_park_hours(self):
+        """When park_hours data is passed to format_itinerary, the park
+        hours should appear at the top of the itinerary output."""
+        itinerary = {
+            "stops": [],
+            "summary": {
+                "total_rides": 0,
+                "total_walk_min": 0,
+                "total_wait_min": 0,
+                "total_ride_min": 0,
+                "total_min_used": 0,
+                "duration_hours": 8,
+            }
+        }
+        park_hours = {
+            "is_open_today": True,
+            "operating_hours": [
+                {"opening_time": "08:00 AM", "closing_time": "12:00 AM"}
+            ],
+            "extra_hours": [],
+        }
+        output = disney_cli.format_itinerary(itinerary, None, park_hours)
+
+        self.assertIn("Park Hours: 08:00 AM - 12:00 AM", output)
+
+    def test_itinerary_shows_closed_park(self):
+        """When park is closed, itinerary should indicate closed."""
+        itinerary = {
+            "stops": [],
+            "summary": {
+                "total_rides": 0,
+                "total_walk_min": 0,
+                "total_wait_min": 0,
+                "total_ride_min": 0,
+                "total_min_used": 0,
+                "duration_hours": 8,
+            }
+        }
+        park_hours = {
+            "is_open_today": False,
+            "operating_hours": [],
+            "extra_hours": [],
+        }
+        output = disney_cli.format_itinerary(itinerary, None, park_hours)
+
+        self.assertIn("CLOSED today", output)
+
+    def test_itinerary_no_park_hours(self):
+        """When park_hours is None, itinerary should still format without error."""
+        itinerary = {
+            "stops": [],
+            "summary": {
+                "total_rides": 0,
+                "total_walk_min": 0,
+                "total_wait_min": 0,
+                "total_ride_min": 0,
+                "total_min_used": 0,
+                "duration_hours": 8,
+            }
+        }
+        output = disney_cli.format_itinerary(itinerary, None, None)
+
+        self.assertNotIn("Park Hours", output)
+        self.assertIn("Total rides: 0", output)
+
+
+class TestPacificTimezone(unittest.TestCase):
+    """EC-36: UTC to Pacific timezone conversion."""
+
+    def test_utc_to_pacific_standard(self):
+        """During Pacific Standard Time (winter), UTC-8 should apply."""
+        # January is always PST
+        result = disney_cli._utc_to_pacific("2026-01-15T16:00:00Z")
+        self.assertIsNotNone(result)
+        self.assertEqual(result.hour, 8)  # 16:00 UTC - 8 = 08:00 PST
+
+    def test_utc_to_pacific_daylight(self):
+        """During Pacific Daylight Time (summer), UTC-7 should apply."""
+        # July is always PDT
+        result = disney_cli._utc_to_pacific("2026-07-15T16:00:00Z")
+        self.assertIsNotNone(result)
+        self.assertEqual(result.hour, 9)  # 16:00 UTC - 7 = 09:00 PDT
+
+    def test_utc_to_pacific_empty_string(self):
+        """Empty string should return None."""
+        result = disney_cli._utc_to_pacific("")
+        self.assertIsNone(result)
+
+    def test_utc_to_pacific_none(self):
+        """None input should return None."""
+        result = disney_cli._utc_to_pacific(None)
+        self.assertIsNone(result)
+
+    def test_utc_to_pacific_invalid(self):
+        """Invalid date string should return None."""
+        result = disney_cli._utc_to_pacific("not-a-date")
+        self.assertIsNone(result)
+
+
+class TestDCAHours(unittest.TestCase):
+    """EC-37: Park hours for DCA park."""
+
+    def test_dca_park_name(self):
+        """DCA hours should show correct park name."""
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        mock_schedule = {
+            "schedule": [
+                {
+                    "date": today_str,
+                    "type": "OPERATING",
+                    "openingTime": f"{today_str}T16:00:00Z",
+                    "closingTime": f"{today_str}T05:00:00Z",
+                }
+            ]
+        }
+        with patch("disney_cli.fetch_schedule", return_value=mock_schedule):
+            result = disney_cli.fetch_park_hours("dca")
+
+        self.assertEqual(result["park_name"], "Disney California Adventure")
+        self.assertTrue(result["is_open_today"])
+
+
 class TestValidatePlanInputs(unittest.TestCase):
     """EC-28: Validate plan-route inputs without calling APIs."""
 
