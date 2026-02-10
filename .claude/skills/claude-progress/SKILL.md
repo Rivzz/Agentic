@@ -64,3 +64,7 @@ Keep file from exceeding 150 total lines
 You are allowed to drop 'Previous Session" detail if space is needed, but keep the header
 
 You are allowed to trim some entries from 'Tasks Reference' keeping it with at least 3 entries.
+
+## Multi-Agent Awareness
+
+Other agents may complete tasks concurrently in separate worktrees. When writing handoff notes, note any tasks you observed as newly completed on `main` that were not part of your own work. This helps the next agent understand the full current state.

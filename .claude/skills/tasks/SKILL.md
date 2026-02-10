@@ -71,6 +71,10 @@ Tasks can be generated from a user prompt in tasks.json
 
 ### State transitions
 
-Planned -> In-Progress | When work begins
+Planned -> In-Progress | When work begins **and** the agent is on the task's dedicated feature branch (never transition from main)
 
 In-Progress -> Functional | When all steps pass validation and completed
+
+### Multi-Agent Sync
+
+Before creating a PR, compare your worktree's `tasks.json` against `main` (`git show main:tasks.json`). If another agent completed tasks that are not reflected in your copy, merge those changes into your `tasks.json` so the PR includes the full picture. Never overwrite another agent's completed work.

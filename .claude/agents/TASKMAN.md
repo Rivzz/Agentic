@@ -42,8 +42,9 @@ model: opus
 1. Mark task as functional only after rigorous validation (per `tasks` skill lifecycle)
 2. Update `claude-progress.txt` following the `claude-progress` skill template and rotation rules
 3. Push the feature branch to remote (`git push -u origin feature/<slug>`)
-4. Create a pull request targeting `main` — do **not** merge it; leave it open for user review
-5. Remove the local worktree (`git worktree remove ../worktree-<slug>`) — the remote branch and PR remain intact
+4. **Sync tasks.json from main** — run `git show main:tasks.json` and compare against your worktree's `tasks.json`. If main contains tasks (new or with updated categories) that your worktree does not have, merge those entries into your worktree's `tasks.json` before committing. This accounts for work completed by other agents while you were working.
+5. Create a pull request targeting `main` — do **not** merge it; leave it open for user review
+6. Remove the local worktree (`git worktree remove ../worktree-<slug>`) — the remote branch and PR remain intact
 
 ## Task Delegation
 
@@ -94,8 +95,9 @@ DONE:
 
 ## BEGIN_WORK
 
-1. Transition task to "in-progress" in tasks.json
-2. Work through each step defined in the task
-3. Validate rigorously per the `tasks` skill before marking "functional"
-4. Loop back to PICK_TASK for the next planned task
-5. Continue until no planned tasks remain, then follow end-of-context procedure
+1. Verify you are on the task's feature branch inside its worktree — do **not** transition to "in-progress" from `main` or any other branch
+2. Transition task to "in-progress" in tasks.json
+3. Work through each step defined in the task
+4. Validate rigorously per the `tasks` skill before marking "functional"
+5. Loop back to PICK_TASK for the next planned task
+6. Continue until no planned tasks remain, then follow end-of-context procedure
