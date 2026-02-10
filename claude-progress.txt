@@ -8,29 +8,17 @@ Six tasks completed. Task 6 added edge-case analysis for plan-route.
 Test suite: 31 unit tests covering 27 edge-case scenarios, all passing.
 
 ### What Was Done This Session
-- Added Task 6: Edge-case analysis for plan-route feature
-- Created src/test_plan_route_edge_cases.py (31 tests, 27 scenarios)
-- All tests use mock data (no live API calls)
-- Key findings by category:
-  INPUT VALIDATION GAPS:
-    - 0/negative hours silently produce empty plans (no warning)
-    - Malformed arrival time silently falls back to now() (no error)
-    - Invalid park name causes unhandled KeyError crash
-  MUST-RIDE EDGE CASES:
-    - Empty string "" matches first ride via substring check (bug)
-    - Duplicate must-ride triggers false "closed or not found" warning
-    - Partial match is order-dependent, no disambiguation
-    - Substitution only tries big-tier; silently fails for others
-  ROUTE CALCULATION:
-    - Empty itinerary gives no user guidance about why
-    - Truncation hides must-ride star and substitution info for long names
-  WORKING CORRECTLY:
-    - Park closing cap, arrive-after-close error, fractional hours
-    - Unicode quote normalization, DCA zones, auto-balance ratios
-    - Extreme wait filtering, exact-fit single ride, must-ride overflow warnings
-- 10 recommendations documented for user-facing improvements
+- Fixed truncation bug in .claude/hooks/review_context.py
+  - Problem: tasks.json content exceeded 10,000 chars, causing Claude Code
+    to truncate hook output. CLAUDE.md section was completely lost.
+  - Fix: Added per-file character limits (3,000 chars each) to CONTEXT_FILES.
+    read_file_safe() now accepts a max_chars parameter and appends a
+    "[truncated to fit hook output limit]" marker when exceeded.
+  - All three context files (claude-progress.txt, tasks.json, CLAUDE.md)
+    now reliably appear in the hook output.
 
 ### Previous Sessions
+- Session 7: Edge-case analysis for plan-route (Task 6, 31 tests)
 - Session 6: Created hooks (enforce_updates.py Stop hook, review_context.py)
 - Session 5: Implemented non-ride attraction filter (Task 5)
 - Session 4: Implemented optimal ride route planner (Task 4)

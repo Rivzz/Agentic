@@ -13,19 +13,24 @@ import os
 import sys
 import time
 
-# Files to inject (relative to project root)
-CONTEXT_FILES = [
-    "claude-progress.txt",
-    "tasks.json",
-    "CLAUDE.md",
+# Files to inject with per-file character limits to avoid output truncation.
+# Total hook output must stay under ~10 000 chars or Claude Code truncates it.
+CONTEXT_FILES: list[tuple[str, int]] = [
+    ("claude-progress.txt", 3000),
+    ("tasks.json", 3000),
+    ("CLAUDE.md", 3000),
 ]
 
 
-def read_file_safe(path: str) -> str | None:
-    """Read a file, returning None if it doesn't exist or can't be read."""
+def read_file_safe(path: str, max_chars: int = 0) -> str | None:
+    """Read a file, returning None if it doesn't exist or can't be read.
+    If max_chars > 0, truncate with a marker when exceeded."""
     try:
         with open(path, "r", encoding="utf-8") as f:
-            return f.read()
+            content = f.read()
+        if max_chars > 0 and len(content) > max_chars:
+            content = content[:max_chars] + "\n... [truncated to fit hook output limit]"
+        return content
     except (FileNotFoundError, PermissionError, OSError):
         return None
 
@@ -62,9 +67,9 @@ def main() -> None:
 
     # Build context from each file
     sections: list[str] = []
-    for filename in CONTEXT_FILES:
+    for filename, max_chars in CONTEXT_FILES:
         filepath = os.path.join(project_root, filename)
-        content = read_file_safe(filepath)
+        content = read_file_safe(filepath, max_chars)
         if content and content.strip():
             sections.append(
                 f"=== {filename} ===\n{content.strip()}"

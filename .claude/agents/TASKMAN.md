@@ -41,8 +41,9 @@ model: opus
 
 1. Mark task as functional only after rigorous validation (per `tasks` skill lifecycle)
 2. Update `claude-progress.txt` following the `claude-progress` skill template and rotation rules
-3. Create a pull request off of current worktree
-4. If there are no conflicts, merge to main and remove worktree (`git worktree remove <path>`)
+3. Push the feature branch to remote (`git push -u origin feature/<slug>`)
+4. Create a pull request targeting `main` — do **not** merge it; leave it open for user review
+5. Remove the local worktree (`git worktree remove ../worktree-<slug>`) — the remote branch and PR remain intact
 
 ## Task Delegation
 
@@ -89,7 +90,7 @@ DONE:
 - **Naming**: `worktree-<task-description-slug>` (e.g., `worktree-crowd-level-formula`)
 - **Base branch**: Always branch from `main`
 - **Creation**: `git worktree add ../worktree-<slug> -b feature/<slug> main`
-- **Cleanup**: After merge, `git worktree remove ../worktree-<slug>` and delete the feature branch
+- **Cleanup**: After PR creation, `git worktree remove ../worktree-<slug>` — do **not** delete the remote feature branch (it backs the open PR). Branch deletion happens automatically when the user merges or closes the PR on GitHub.
 
 ## BEGIN_WORK
 
