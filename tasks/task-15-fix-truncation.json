@@ -1,0 +1,13 @@
+{
+  "id": 15,
+  "category": "functional",
+  "description": "Fix truncation - Prevent format_itinerary() from cutting off must-ride star and substitution info when ride names are long by showing tags on a separate line or using a legend.",
+  "steps": [
+    "Modify format_itinerary() to place must-ride and substitution tags after truncation so they are always visible",
+    "Ensure the table alignment is preserved with the new tag placement",
+    "Update edge-case test (EC-21) to verify tags are visible even for long ride names",
+    "Mirror changes into init.sh embedded Python source",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+  ],
+  "passes": true
+}

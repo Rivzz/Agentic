@@ -1,0 +1,13 @@
+{
+  "id": 10,
+  "category": "functional",
+  "description": "Strip empty must-rides - Filter out empty and whitespace-only entries from the must-rides list before processing to prevent false matches.",
+  "steps": [
+    "Add must-rides sanitization at the top of plan_route() that strips and removes empty entries",
+    "Convert the must-rides list to None if all entries were empty after stripping",
+    "Update edge-case tests (EC-06) to assert that empty/whitespace must-rides are silently stripped",
+    "Mirror changes into init.sh embedded Python source",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+  ],
+  "passes": true
+}

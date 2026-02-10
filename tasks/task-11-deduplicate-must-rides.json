@@ -1,0 +1,13 @@
+{
+  "id": 11,
+  "category": "functional",
+  "description": "Deduplicate must-rides - Detect and remove duplicate entries in the must-ride list with a warning instead of generating false 'closed or not found' messages.",
+  "steps": [
+    "Add deduplication logic in plan_route() before calling select_rides() that removes duplicates preserving order",
+    "Add a warning message for each duplicate removed so the user knows",
+    "Update edge-case test (EC-07) to assert no false 'closed or not found' warning for duplicates",
+    "Mirror changes into init.sh embedded Python source",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+  ],
+  "passes": true
+}

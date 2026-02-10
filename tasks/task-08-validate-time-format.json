@@ -1,0 +1,13 @@
+{
+  "id": 8,
+  "category": "functional",
+  "description": "Validate time format - Return a clear error when plan-route receives a malformed arrival time string instead of silently falling back to datetime.now().",
+  "steps": [
+    "Add validation in plan_route() that rejects arrival times not matching HH:MM 24-hour format",
+    "Return an error dict with a descriptive message listing the expected format",
+    "Update edge-case tests (EC-05) to assert the new error behavior for garbage, 12-hour, and out-of-range times",
+    "Mirror changes into init.sh embedded Python source",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+  ],
+  "passes": true
+}

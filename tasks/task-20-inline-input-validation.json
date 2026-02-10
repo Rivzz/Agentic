@@ -1,0 +1,20 @@
+{
+  "id": 20,
+  "category": "functional",
+  "description": "Inline input validation for plan-route interactive mode - Validate each input (park, arrive time, hours, must-rides) immediately after the user enters it, re-prompting on invalid input. Remove the separate 'Validate only? (y/N)' prompt since validation now happens automatically as inputs are entered.",
+  "steps": [
+    "Add inline validation after the park input in the interactive plan-route flow: check park against QUEUE_TIMES_IDS, re-prompt with error message if invalid",
+    "Add inline validation after the arrive time input: check HH:MM 24-hour format, re-prompt with error message if invalid",
+    "Add inline validation after the hours input: check numeric and > 0, re-prompt with error message if invalid",
+    "Add inline validation after the must-rides input: check each ride name against PARK_RIDES static data, warn about unrecognized rides but allow proceeding (soft validation)",
+    "Remove the 'Validate only? (y/N)' prompt from the interactive plan-route flow",
+    "Keep the --validate CLI flag functional for non-interactive usage (no change needed)",
+    "Add unit tests: simulate interactive input sequence with invalid park, verify re-prompt behavior",
+    "Add unit tests: simulate interactive input sequence with invalid time format, verify re-prompt behavior",
+    "Add unit tests: simulate interactive input sequence with invalid hours, verify re-prompt behavior",
+    "Mirror all changes into the init.sh embedded Python source",
+    "Validate: Python syntax check passes on src/disney_cli.py",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes with all existing and new tests"
+  ],
+  "passes": true
+}

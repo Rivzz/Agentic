@@ -1,0 +1,13 @@
+{
+  "id": 14,
+  "category": "functional",
+  "description": "Explain empty routes - When plan-route produces zero stops, add a diagnostic message explaining why (duration too short, all rides exceed time budget, etc.).",
+  "steps": [
+    "Add logic after calculate_route() returns empty to diagnose the cause",
+    "Generate a specific warning message based on the cause (too short, all waits too long, etc.)",
+    "Update edge-case tests (EC-01 after validation, EC-13, EC-20) to verify explanatory messages",
+    "Mirror changes into init.sh embedded Python source",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+  ],
+  "passes": true
+}

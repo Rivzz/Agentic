@@ -1,0 +1,13 @@
+{
+  "id": 9,
+  "category": "functional",
+  "description": "Validate park name - Return a clear error when plan-route receives an invalid park name instead of crashing with an unhandled KeyError.",
+  "steps": [
+    "Add validation at the top of plan_route() that checks park is in QUEUE_TIMES_IDS",
+    "Return an error dict listing valid park names when validation fails",
+    "Update edge-case test (EC-17) to assert an error dict instead of KeyError",
+    "Mirror changes into init.sh embedded Python source",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+  ],
+  "passes": true
+}

@@ -1,0 +1,21 @@
+{
+  "id": 6,
+  "category": "functional",
+  "description": "Edge-case analysis for plan-route feature - Theorize and test edge cases from a user perspective for the plan-route command. Identify functionality gaps, confusing behaviors, and areas where better user insight could be provided. Produce a documented findings report as a test file with reproducible unit tests covering each discovered edge case.",
+  "steps": [
+    "Read and analyze the full plan-route code path: plan_route(), calculate_route(), select_rides(), fetch_live_ride_data(), build_itinerary(), format_itinerary(), _get_park_closing()",
+    "Theorize edge cases for time/duration inputs: zero hours, negative hours, fractional hours (0.5), extremely large hours (100), arrival time after midnight (23:59), malformed time strings, 24-hour vs 12-hour format confusion",
+    "Theorize edge cases for must-ride inputs: empty string, single ride, all rides closed, duplicate must-rides, ride name with special characters or unicode, ride name partial match ambiguity, must-ride list longer than available time",
+    "Theorize edge cases for park selection: invalid park name, empty park string, case sensitivity edge cases",
+    "Theorize edge cases for API/data conditions: all rides closed, only 1 ride open, wait times of 0 for all rides, extremely high wait times (300+ min), API returning unknown rides not in PARK_RIDES static data",
+    "Theorize edge cases for route calculation: visit window too short for any ride, visit window fits exactly one ride, must-ride in furthest zone with high wait exceeding time budget, greedy algorithm producing suboptimal ordering when zone clustering would be better",
+    "Write a Python test file (src/test_plan_route_edge_cases.py) with unit tests for each discovered edge case using mock data (no live API calls)",
+    "Run all edge-case unit tests and document which pass and which reveal unexpected behavior",
+    "For each failing or unexpected-behavior test, document the root cause and whether it is a bug or a design limitation",
+    "Document a summary of all findings: categorized list of edge cases, test results, and recommendations for user-facing improvements",
+    "Validate: All unit tests in the edge-case test file execute without import errors or crashes",
+    "Validate: Test file covers at least 15 distinct edge-case scenarios",
+    "Validate: Each edge case has a clear docstring explaining the user scenario it represents"
+  ],
+  "passes": true
+}

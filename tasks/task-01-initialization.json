@@ -1,0 +1,15 @@
+{
+  "id": 1,
+  "category": "functional",
+  "description": "Project initialization - create init.sh, CLI executable, tasks.json, and claude-progress.txt for the Disneyland data acquisition interface",
+  "steps": [
+    "Create init.sh at .claude/scripts/init.sh that generates the CLI executable",
+    "Validate init.sh runs without errors and produces a working CLI",
+    "Generate claude-progress.txt with session handoff notes",
+    "Generate tasks.json with initialization task as first entry",
+    "Fill claude-progress.txt referencing the claude-progress SKILL.md",
+    "Initialize the git repository with first commit",
+    "Complete the initialization process"
+  ],
+  "passes": true
+}

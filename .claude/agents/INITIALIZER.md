@@ -1,6 +1,6 @@
 ---
 name: initializer
-description: Initialize claude-progress.txt, tasks.json, git, along with initialization steps
+description: Initialize claude-progress.txt, task files, git, along with initialization steps
 tools: Read, Edit, MultiEdit, Write, Bash, Glob, Grep, LS
 model: opus
 ---
@@ -32,28 +32,30 @@ Reference for setup steps as <INIT>
  Description: Holds end of session context notes for next context
  Location: @ project root directory
 
- 3. Generate tasks.json
- Description: Holds all directive tasks in json formatting.
- Location: @ project root directory
+ 3. Create initial task file in tasks/
+ Description: Create the first per-task JSON file for the initialization task.
+ Location: tasks/task-01-initialization.json
  Syntax:
  ```
  {
+    "id": 1,
     "category": "",
     "description": "",
     "steps": [
       "...",
       "..."
     ],
-    "passes": 
+    "passes": false
   }
  ```
  Meanings:
+ id -> unique numeric identifier, matches filename prefix
  category -> planned / in-progress / functional
  description -> small descriptive text that explains purpose of this task
  steps: -> List of step checklist when implementing feature
  passes: -> true / false
 
-Place this syntax framework into tasks.json using your current setup steps as the first task.
+Place this syntax framework into the task file using your current setup steps as the first task.
 
 4. Fill claude-progress.txt referencing @.claude/skills/claude-progress/SKILL.md
 

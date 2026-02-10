@@ -32,8 +32,13 @@ python .claude/skills/disney-data/fetch.py [park] [waits|schedule|live|children]
 ## Architecture
 
 - `src/disney_cli.py` — Main CLI (all logic, API calls, route planner, static park data, ASCII header)
-- `src/test_plan_route_edge_cases.py` — 31 edge-case unit tests (mocked, no live API)
+- `src/test_plan_route_edge_cases.py` — Edge-case unit tests (mocked, no live API)
 - `.claude/scripts/init.sh` — Bootstrap script (embeds CLI source, must stay in sync)
+- `tasks/task-NN-slug.json` — Per-task files (source of truth for task state)
+- `progress/_project.md` — Static project sections (structure, tech notes, future tasks)
+- `progress/task-NN-slug.md` — Per-task session notes
+- `scripts/aggregate.py` — Regenerates `claude-progress.txt` from per-task files
+- `claude-progress.txt` — Auto-generated aggregate from `progress/` and `tasks/`
 
 ### Deep Documentation
 

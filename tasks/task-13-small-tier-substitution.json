@@ -1,0 +1,13 @@
+{
+  "id": 13,
+  "category": "functional",
+  "description": "Try small-tier substitution - When substitution for a closed must-ride exhausts big-tier rides, fall back to small-tier rides instead of silently giving up.",
+  "steps": [
+    "Modify the substitution logic in select_rides() to try small-tier rides after big-tier pool is exhausted",
+    "Add a distinct warning message indicating a small-tier substitution was made",
+    "Update edge-case test (EC-27) to assert small-tier substitution occurs",
+    "Mirror changes into init.sh embedded Python source",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+  ],
+  "passes": true
+}

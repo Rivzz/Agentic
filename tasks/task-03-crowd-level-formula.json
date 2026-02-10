@@ -1,0 +1,18 @@
+{
+  "id": 3,
+  "category": "functional",
+  "description": "Crowd level formula - Implement crowd level calculation (1-10 scale based on average wait times) using formula: round(1 + 9 * (avg_wait - 5) / (75 - 5)), clamped 1-10. Add as new CLI command 'crowd-level' accessible from both interactive menu and command-line args.",
+  "steps": [
+    "Add calculate_crowd_level() function implementing the formula with clamping to src/disney_cli.py",
+    "Add fetch_crowd_level() function that fetches wait times and computes the crowd level with detailed breakdown",
+    "Register crowd-level as menu option 6 in the interactive menu (save moved to 7)",
+    "Register crowd-level in the CLI command-line argument handler",
+    "Add crowd-level to the save_data function so it can be persisted",
+    "Mirror all changes into the init.sh embedded Python source",
+    "Update the module docstring to document the new crowd-level command",
+    "Validate: Python syntax check passes on src/disney_cli.py",
+    "Validate: CLI help output includes crowd-level command",
+    "Validate: Unit test the crowd level formula with known inputs (edge cases: 0, 5, 40, 75, 100 avg wait)"
+  ],
+  "passes": true
+}

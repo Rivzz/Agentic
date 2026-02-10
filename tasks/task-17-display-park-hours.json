@@ -1,0 +1,21 @@
+{
+  "id": 17,
+  "category": "functional",
+  "description": "Display park operating hours - Add a new 'hours' CLI command that fetches and displays today's park operating hours (open/close times) for Disneyland and DCA. Show formatted schedule from the ThemeParks.wiki schedule API. Integrate hours display into plan-route output so users see park hours alongside their itinerary. Accessible from both interactive menu and command-line args.",
+  "steps": [
+    "Add fetch_park_hours() function that calls the ThemeParks.wiki schedule endpoint and extracts today's operating hours (opening/closing times) for the specified park",
+    "Add format_park_hours() function that formats the hours data into a clean readable display with park name, date, open time, close time, and total hours of operation",
+    "Handle edge cases: park closed today (no OPERATING entry), multiple schedule entries (e.g. Extra Magic Hours), timezone conversion from UTC to Pacific time",
+    "Register 'hours' as a new CLI command in the command-line argument handler (python disney_cli.py hours [park])",
+    "Register 'hours' as a new option in the interactive menu (renumber save option accordingly)",
+    "Add 'hours' to the funcs dispatch dict so it works in both interactive and CLI modes",
+    "Integrate park hours display into plan-route output: show park open/close times in the itinerary header so users can see them during trip planning",
+    "Add unit tests: test format_park_hours() with mock schedule data covering normal hours, closed day, and extra magic hours scenarios",
+    "Mirror all changes into the init.sh embedded Python source",
+    "Update the module docstring to document the new 'hours' command",
+    "Validate: Python syntax check passes on src/disney_cli.py",
+    "Validate: CLI help output includes the hours command",
+    "Validate: python -m pytest runs all tests without failures"
+  ],
+  "passes": true
+}

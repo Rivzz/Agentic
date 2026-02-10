@@ -1,0 +1,15 @@
+{
+  "id": 16,
+  "category": "functional",
+  "description": "Add --validate flag - Add a --validate flag to plan-route that checks all inputs (park, time, duration, must-rides) and reports issues without calling any APIs.",
+  "steps": [
+    "Add --validate flag parsing in the CLI argument handler for plan-route",
+    "Add --validate prompt in interactive mode for plan-route",
+    "Implement validate_plan_inputs() function that checks park, time format, duration, and must-ride names against static data",
+    "Return a validation report dict with issues found and suggestions",
+    "Add unit tests for the validate function covering valid and invalid inputs",
+    "Mirror changes into init.sh embedded Python source",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+  ],
+  "passes": true
+}

@@ -1,0 +1,22 @@
+{
+  "id": 19,
+  "category": "functional",
+  "description": "Schedule date filter - Add an optional date flag to the schedule command that narrows the displayed schedule to a specific date. No flag defaults to today. Accepts explicit dates (MM/DD/YY), natural language ('tomorrow'), and implied day names ('Thursday') resolved to the next occurrence from the current date.",
+  "steps": [
+    "Add a parse_date_input() function in src/disney_cli.py that accepts: explicit dates (MM/DD/YY, MM/DD/YYYY), natural language ('today', 'tomorrow', 'yesterday'), and day names ('Monday' through 'Sunday') resolved to the next closest occurrence from the current date",
+    "Handle edge cases in parse_date_input(): invalid strings return a clear error message, case-insensitive matching for day names and keywords, partial day names not accepted (must be full word)",
+    "Modify fetch_schedule() or add a wrapper that filters the schedule API response to only include entries matching the target date",
+    "Update the CLI command-line handler for 'schedule' to accept an optional third argument as the date filter (e.g., 'python disney_cli.py schedule disneyland tomorrow')",
+    "Update the interactive menu handler for 'schedule' to prompt for an optional date input after park selection",
+    "Add formatted output for the filtered schedule showing the target date, park name, and matching schedule entries (operating hours, extra hours) with UTC-to-Pacific time conversion",
+    "Add unit tests: parse_date_input() with explicit date '02/10/26' returns correct date object",
+    "Add unit tests: parse_date_input() with 'today' returns current date, 'tomorrow' returns next day",
+    "Add unit tests: parse_date_input() with day name 'Thursday' returns the next Thursday from a known reference date",
+    "Add unit tests: parse_date_input() with invalid input returns an error",
+    "Add unit tests: schedule filtering correctly narrows multi-day API response to a single date",
+    "Mirror all changes into the init.sh embedded Python source",
+    "Validate: Python syntax check passes on src/disney_cli.py",
+    "Validate: python -m pytest runs all tests without failures"
+  ],
+  "passes": true
+}

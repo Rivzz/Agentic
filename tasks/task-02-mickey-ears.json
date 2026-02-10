@@ -1,0 +1,11 @@
+{
+  "id": 2,
+  "category": "functional",
+  "description": "Create a text Mickey ears to the top of the prompt selections",
+  "steps": [
+    "Search for Mickey ears text character online",
+    "Find the best looking one",
+    "Implement it into the project"
+  ],
+  "passes": true
+}

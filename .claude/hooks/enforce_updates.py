@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Claude Code hook: Stop
-Forces Claude to update claude-progress.txt (always) and tasks.json (if needed)
+Forces Claude to update progress files (always) and task files (if needed)
 before finishing a response.
 
 Compares file modification times against a marker timestamp written by the
@@ -52,13 +52,13 @@ def main() -> None:
         _safe_remove(counter_file)
         sys.exit(0)
 
-    # ── Check claude-progress.txt ──────────────────────────────────────
-    progress_file = os.path.join(project_root, "claude-progress.txt")
-    progress_updated = _was_modified_after(progress_file, prompt_time)
+    # ── Check progress/ directory for modifications ────────────────────
+    progress_dir = os.path.join(project_root, "progress")
+    progress_updated = _dir_modified_after(progress_dir, prompt_time)
 
-    # ── Check tasks.json ───────────────────────────────────────────────
-    tasks_file = os.path.join(project_root, "tasks.json")
-    tasks_updated = _was_modified_after(tasks_file, prompt_time)
+    # ── Check tasks/ directory for modifications ─────────────────────
+    tasks_dir = os.path.join(project_root, "tasks")
+    tasks_updated = _dir_modified_after(tasks_dir, prompt_time)
 
     # ── Decision: block only if claude-progress.txt wasn't touched ─────
     if not progress_updated:
@@ -68,18 +68,19 @@ def main() -> None:
 
         missing: list[str] = []
         missing.append(
-            "claude-progress.txt — REQUIRED: update with what was done this turn"
+            "progress/ — REQUIRED: update your progress/task-NN.md or progress/_project.md with what was done this turn"
         )
         if not tasks_updated:
             missing.append(
-                "tasks.json — update if any task status or steps changed"
+                "tasks/task-NN.json — update if any task status or steps changed"
             )
 
         reason = (
             "STOP BLOCKED: You MUST update these files before finishing:\n"
             + "\n".join(f"  • {m}" for m in missing)
-            + "\n\nWrite to claude-progress.txt summarising the current session state. "
-            "Update tasks.json if any task was added, modified, or completed."
+            + "\n\nUpdate your progress/task-NN.md file with session notes. "
+            "Update tasks/task-NN.json if any task was added, modified, or completed. "
+            "Then run: python scripts/aggregate.py"
         )
         json.dump({"decision": "block", "reason": reason}, sys.stdout)
     else:
@@ -91,12 +92,16 @@ def main() -> None:
 
 # ── Helpers ────────────────────────────────────────────────────────────────
 
-def _was_modified_after(filepath: str, timestamp: float) -> bool:
-    """Return True if *filepath* exists and was modified after *timestamp*."""
+def _dir_modified_after(dirpath: str, timestamp: float) -> bool:
+    """Return True if any file in *dirpath* was modified after *timestamp*."""
     try:
-        return os.path.getmtime(filepath) > timestamp
+        for entry in os.listdir(dirpath):
+            fpath = os.path.join(dirpath, entry)
+            if os.path.isfile(fpath) and os.path.getmtime(fpath) > timestamp:
+                return True
     except OSError:
-        return False
+        pass
+    return False
 
 
 def _safe_remove(path: str) -> None:

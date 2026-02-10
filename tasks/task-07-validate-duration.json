@@ -1,0 +1,13 @@
+{
+  "id": 7,
+  "category": "functional",
+  "description": "Validate duration > 0 - Return a clear error when plan-route receives zero or negative hours instead of silently producing an empty itinerary with no explanation.",
+  "steps": [
+    "Add validation at the top of plan_route() that checks duration_hours > 0",
+    "Return an error dict with a descriptive message for zero or negative duration",
+    "Update the existing edge-case tests (EC-01, EC-02) to assert the new error behavior",
+    "Mirror changes into init.sh embedded Python source",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+  ],
+  "passes": true
+}

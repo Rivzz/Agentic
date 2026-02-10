@@ -1,0 +1,48 @@
+## Agentic - Disneyland Data Acquisition Interface
+Last updated: 2026-02-10
+
+### Current State
+Project has a working CLI with redesigned ASCII Mickey ears header, crowd level
+calculation, optimal ride route planner, non-ride attraction filtering,
+edge-case test suite, DCA trip planning, all 10 plan-route improvement
+recommendations, schedule date filter, inline input validation, and
+consolidated schedule/hours command.
+23 tasks functional, 0 planned. Test suite: 100 unit tests, all passing.
+
+### What Was Done This Session
+<!-- per-task session notes are in progress/task-*.md -->
+
+### Previous Session
+
+### Project Structure
+  .claude/scripts/init.sh      - Initialization script (generates CLI)
+  .claude/skills/              - Skill definitions (disney-data, claude-progress, tasks)
+  .claude/hooks/               - Safety hooks (submit gate, context injection, stop gate)
+  src/disney_cli.py            - Main CLI executable (~1396 lines)
+  src/test_plan_route_edge_cases.py - Edge-case test suite (106 tests)
+  data/raw/YYYY/MM/DD/         - Data storage (created on first save)
+  tasks/                       - Per-task JSON files (source of truth)
+  progress/                    - Per-task progress files (source of truth)
+  scripts/aggregate.py         - Regenerates claude-progress.txt from per-task files
+  claude-progress.txt          - Auto-generated from progress/ and tasks/
+
+### Key Technical Notes
+- APIs: no auth, ~5 min update frequency
+- Python stdlib only, no pip dependencies
+- Route planner uses two-phase greedy nearest-neighbor:
+  Phase 1 schedules must-rides first, Phase 2 fills with non-must-rides
+- _greedy_schedule() is the shared helper used by both phases
+- Zone-based walking times (not per-ride matrix) for maintainability
+- Unknown rides from API get defaults: 3 min duration, "small" tier, "unknown" zone
+- validate_plan_inputs() checks park, time, duration, must-rides offline
+- Interactive plan-route validates each input inline as entered
+- 'hours' command consolidated into 'schedule' (Task 23)
+- Mickey ASCII art: 21-line three-circle design, algorithmically generated and
+  hand-tuned, perfectly symmetric around column 27 within 56-char header border
+
+### Suggested Future Tasks
+- Historical wait time tracking: periodic data collection + trend analysis
+- Wait time alerts: notify when a specific ride drops below a threshold
+- Multi-day trip planner: optimize across multiple park days
+- Weather integration: factor weather conditions into crowd predictions
+- Mobile-friendly output: format itinerary for SMS/messaging

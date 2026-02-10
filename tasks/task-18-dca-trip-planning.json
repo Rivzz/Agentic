@@ -1,0 +1,22 @@
+{
+  "id": 18,
+  "category": "functional",
+  "description": "Allow for DCA trip planning - Verify and harden Disney California Adventure support in the route planner. While the plan-route engine technically accepts --park dca, DCA ride metadata coverage, zone walking times, and excluded attractions have not been validated against live API data. Add comprehensive DCA-specific unit tests, verify ride metadata completeness by comparing PARK_RIDES['dca'] against live API responses, fill in any missing DCA rides or zones, and ensure DCA must-ride matching works correctly with DCA ride names.",
+  "steps": [
+    "Fetch live DCA ride data from the Queue-Times API (park id 17) and compare returned ride names against PARK_RIDES['dca'] to identify any rides missing from static metadata",
+    "Add any missing DCA rides to PARK_RIDES['dca'] with correct zone, duration, and tier values based on real park layout",
+    "Verify PARK_ZONES['dca'] covers all zone pairs used by rides in PARK_RIDES['dca'] \u00e2\u20ac\u201d identify any zone referenced by a ride that has no walking time entries",
+    "Add any missing zone-pair walking times to PARK_ZONES['dca'] based on real DCA park layout distances",
+    "Verify EXCLUDED_ATTRACTIONS covers DCA non-ride entries returned by the Queue-Times API (shows, meets, experiences, carousels) that are not already filtered",
+    "Add any missing DCA non-ride attractions to the EXCLUDED_ATTRACTIONS set",
+    "Add DCA-specific unit tests: test plan-route with DCA must-rides (Radiator Springs Racers, Incredicoaster, Guardians), verify correct zone walking times are used",
+    "Add DCA-specific unit tests: test must-ride matching for DCA ride names with special characters (e.g. 'WEB SLINGERS: A Spider-Man Adventure', 'Monsters, Inc. Mike & Sulley to the Rescue!')",
+    "Add DCA-specific unit tests: test that DCA excluded attractions are filtered from route planning results",
+    "Add DCA-specific unit test: test validate_plan_inputs() with DCA park and DCA-specific must-ride names",
+    "Mirror all PARK_RIDES, PARK_ZONES, and EXCLUDED_ATTRACTIONS changes into the init.sh embedded Python source",
+    "Validate: Python syntax check passes on src/disney_cli.py",
+    "Validate: init.sh embedded Python syntax check passes",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes with all existing and new DCA tests"
+  ],
+  "passes": true
+}

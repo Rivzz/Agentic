@@ -1,0 +1,22 @@
+{
+  "id": 5,
+  "category": "functional",
+  "description": "Filter non-ride attractions from plan-route - Remove carousels, shows, and experiences from the route planner ride options. This includes both removing them from the static PARK_RIDES dictionary and adding a blocklist filter in fetch_live_ride_data() to exclude non-ride attractions returned by the Queue-Times API (walkthroughs, character meets, shows, transportation, playgrounds, galleries, shooting galleries, tours, and carousels).",
+  "steps": [
+    "Remove King Arthur Carrousel (carousel) from the Disneyland PARK_RIDES static dictionary",
+    "Remove Mark Twain Riverboat (scenic experience) from the Disneyland PARK_RIDES static dictionary",
+    "Remove Storybook Land Canal Boats (scenic experience) from the Disneyland PARK_RIDES static dictionary",
+    "Add Star Tours and Mickey & Minnie's Runaway Railway to PARK_RIDES (legitimate rides missing from static data)",
+    "Add an EXCLUDED_ATTRACTIONS set (33 entries) containing names of shows, experiences, walkthroughs, character meets, transportation, playgrounds, galleries, carousels, and tours that the Queue-Times API returns but should not appear in route planning",
+    "Add _EXCLUDED_SUFFIXES tuple to filter Single Rider duplicate entries from the API",
+    "Add a filter in fetch_live_ride_data() that skips any attraction whose name appears in EXCLUDED_ATTRACTIONS or whose name matches excluded suffixes",
+    "Mirror all changes into the init.sh embedded Python source at .claude/scripts/init.sh",
+    "Validate: Python syntax check passes on src/disney_cli.py",
+    "Validate: init.sh embedded Python syntax check passes",
+    "Validate: CLI help output still works correctly",
+    "Validate: Unit test that none of the excluded attractions appear in PARK_RIDES",
+    "Validate: Unit test that the EXCLUDED_ATTRACTIONS set contains at least 20 entries covering all categories (shows, carousels, walkthroughs, character meets, transportation, playgrounds, galleries, tours)",
+    "Validate: Unit test that fetch_live_ride_data filter logic correctly removes excluded attractions from a mock API response"
+  ],
+  "passes": true
+}

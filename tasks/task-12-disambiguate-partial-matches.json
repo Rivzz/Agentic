@@ -1,0 +1,13 @@
+{
+  "id": 12,
+  "category": "functional",
+  "description": "Disambiguate partial matches - When a must-ride name partially matches multiple rides, add a warning listing all candidates instead of silently picking the first match.",
+  "steps": [
+    "Modify select_rides() partial-match logic to collect all substring matches",
+    "When multiple matches exist, pick the first but add a warning listing all candidates",
+    "Update edge-case test (EC-15) to assert the disambiguation warning is present",
+    "Mirror changes into init.sh embedded Python source",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+  ],
+  "passes": true
+}

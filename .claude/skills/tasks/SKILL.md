@@ -1,6 +1,6 @@
 ---
 name: tasks
-description: Understanding of contents of tasks.json
+description: Understanding of per-task files in tasks/ directory
 ---
 
 # Referencing skills
@@ -9,43 +9,58 @@ This skill has a dependency with the claude-progress skill, reference it for rel
 
 # Task information
 
-## Editing Tasks.json
+## Per-Task File Architecture
 
-Read the full file before editing
+Tasks are stored as individual JSON files in the `tasks/` directory. This eliminates merge conflicts when multiple agents work in parallel — each agent only edits its own task file.
 
-Use edit tool to make surgical and precise changes
+### File naming convention
 
-Never rewrite the entire file unless adding a new tasks to the array
+`tasks/task-{NN}-{slug}.json` where NN is zero-padded ID and slug is a kebab-case description.
 
-Never modify other tasks outside current task
+Examples:
+- `tasks/task-01-initialization.json`
+- `tasks/task-24-weather-integration.json`
 
-Task order has implied priority with chronological ordering
+### Aggregate file
+
+`claude-progress.txt` in the project root is **auto-generated** by `scripts/aggregate.py`. Never edit it directly — edit the per-task source files instead.
+
+## Editing Per-Task Files
+
+Edit only your own task's file — never modify other agents' task files
+
+Use the Edit tool for surgical changes to your task file
+
+To create a new task: glob `tasks/task-*.json` to find the highest ID, create `task-{N+1}-slug.json`
 
 ## Formatting
 
 ### Syntax
 
- ```
- {
-    "category": "",
-    "description": "",
-    "steps": [
-      "...",
-      "..."
-    ],
-    "passes": 
-  }
- ```
+```json
+{
+  "id": 1,
+  "category": "planned",
+  "description": "Short description of the task",
+  "steps": [
+    "Step 1...",
+    "Step 2..."
+  ],
+  "passes": false
+}
+```
 
 ### Meanings
+
+ id -> unique numeric identifier, matches filename prefix
 
  category -> planned / in-progress / functional
 
  description -> small descriptive text that explains purpose of this task
 
- steps: -> List of step checklist when implementing feature
+ steps -> List of step checklist when implementing feature
 
- passes: -> true / false
+ passes -> true / false
 
 ### Steps
 
@@ -55,17 +70,24 @@ Reference existing tasks as good granularity examples
 
 ## Usage Facts
 
-Tasks are located in tasks.json
+Tasks are stored as individual files in `tasks/`
 
-Tasks located in tasks.json are all considered the same priority.
+Task data from `tasks/*.json` is injected by `review_context.py` hook for at-a-glance task awareness
 
-You may only select one task at a time.
+Task order is determined by numeric ID (chronological priority)
 
-You must rigorously validate all tasks as you mark them completed. Only then are you allowed to mark it as "passes" in tasks.json and then move on to the next step.
+You may only select one task at a time
+
+You must rigorously validate all tasks as you mark them completed. Only then are you allowed to mark it as "passes" and then move on to the next step.
+
+After editing your task file, run `python scripts/aggregate.py` to regenerate `claude-progress.txt`
 
 ## Task Generation
 
-Tasks can be generated from a user prompt in tasks.json
+To create a new task:
+1. Glob `tasks/task-*.json` to find the highest existing ID
+2. Create `tasks/task-{N+1}-slug.json` with the next sequential ID
+3. Run `python scripts/aggregate.py` to update `claude-progress.txt`
 
 ## Lifecycle
 
@@ -75,6 +97,6 @@ Planned -> In-Progress | When work begins **and** the agent is on the task's ded
 
 In-Progress -> Functional | When all steps pass validation and completed
 
-### Multi-Agent Sync
+### Parallel Safety
 
-Before creating a PR, compare your worktree's `tasks.json` against `main` (`git show main:tasks.json`). If another agent completed tasks that are not reflected in your copy, merge those changes into your `tasks.json` so the PR includes the full picture. Never overwrite another agent's completed work.
+Each agent edits only its own `tasks/task-NN-slug.json` file. No manual sync step is needed — per-task files merge cleanly regardless of PR merge order. The `aggregate.py` script handles duplicate ID collisions by auto-renumbering.
