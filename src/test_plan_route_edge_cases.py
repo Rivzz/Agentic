@@ -808,6 +808,267 @@ class TestValidatePlanInputs(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# DCA-specific tests
+# ---------------------------------------------------------------------------
+def _dca_open_rides():
+    """Return a set of open DCA rides spanning multiple zones for testing."""
+    return [
+        _mock_ride("Radiator Springs Racers", wait=60, duration=5, zone="cars_land", tier="big", land="Cars Land"),
+        _mock_ride("Incredicoaster", wait=30, duration=3, zone="pixar_pier", tier="big", land="Pixar Pier"),
+        _mock_ride("Guardians of the Galaxy - Mission: BREAKOUT!", wait=45, duration=3, zone="avengers_campus", tier="big", land="Avengers Campus"),
+        _mock_ride("WEB SLINGERS: A Spider-Man Adventure", wait=40, duration=5, zone="avengers_campus", tier="big", land="Avengers Campus"),
+        _mock_ride("Grizzly River Run", wait=25, duration=7, zone="grizzly_peak", tier="big", land="Grizzly Peak"),
+        _mock_ride("Soarin' Around the World", wait=35, duration=5, zone="grizzly_peak", tier="big", land="Grizzly Peak"),
+        _mock_ride("Monsters, Inc. Mike & Sulley to the Rescue!", wait=15, duration=5, zone="hollywood_land", tier="small", land="Hollywood Land"),
+        _mock_ride("Mater's Junkyard Jamboree", wait=10, duration=2, zone="cars_land", tier="small", land="Cars Land"),
+        _mock_ride("Luigi's Rollickin' Roadsters", wait=10, duration=2, zone="cars_land", tier="small", land="Cars Land"),
+        _mock_ride("Toy Story Midway Mania!", wait=20, duration=6, zone="pixar_pier", tier="small", land="Pixar Pier"),
+        _mock_ride("Goofy's Sky School", wait=15, duration=2, zone="paradise_gardens", tier="small", land="Paradise Gardens Park"),
+        _mock_ride("The Little Mermaid - Ariel's Undersea Adventure", wait=10, duration=6, zone="paradise_gardens", tier="small", land="Paradise Gardens Park"),
+    ]
+
+
+class TestDCAMustRides(unittest.TestCase):
+    """DCA-01: Plan route with DCA must-rides and verify zone walking times."""
+
+    def test_dca_must_rides_radiator_incredi_guardians(self):
+        """User requests three big DCA rides as must-rides. All three should
+        appear in the itinerary marked as must-rides with correct DCA zones."""
+        rides = _dca_open_rides()
+        with patch(_PATCH_LIVE, return_value=rides), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 6, "label": "Above Average"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route(
+                "dca", "09:00", 8,
+                ["Radiator Springs Racers", "Incredicoaster",
+                 "Guardians of the Galaxy - Mission: BREAKOUT!"]
+            )
+
+        self.assertNotIn("error", result)
+        self.assertEqual(result["park"], "dca")
+        must_stops = [s for s in result["itinerary"]["stops"] if s.get("is_must_ride")]
+        must_names = {s["name"] for s in must_stops}
+        self.assertIn("Radiator Springs Racers", must_names)
+        self.assertIn("Incredicoaster", must_names)
+        self.assertIn("Guardians of the Galaxy - Mission: BREAKOUT!", must_names)
+        # Verify no warnings about closed/not found for these rides
+        closed_warnings = [w for w in result.get("warnings", []) if "closed or not found" in w]
+        self.assertEqual(len(closed_warnings), 0)
+
+    def test_dca_zone_walking_times_used(self):
+        """Verify that DCA-specific zone walking times are used, not Disneyland ones.
+        Walk from buena_vista_street (entrance) to cars_land should be 8 min."""
+        walk_time = disney_cli._zone_walk_time("dca", "buena_vista_street", "cars_land")
+        self.assertEqual(walk_time, 8)
+        # Cross-check a few more DCA zone pairs
+        self.assertEqual(disney_cli._zone_walk_time("dca", "avengers_campus", "pixar_pier"), 6)
+        self.assertEqual(disney_cli._zone_walk_time("dca", "cars_land", "pixar_pier"), 6)
+        self.assertEqual(disney_cli._zone_walk_time("dca", "grizzly_peak", "paradise_gardens"), 4)
+
+    def test_dca_entrance_is_buena_vista(self):
+        """Verify the DCA entrance zone is buena_vista_street."""
+        self.assertEqual(disney_cli.PARK_ENTRANCE["dca"], "buena_vista_street")
+
+
+class TestDCASpecialCharacterRideNames(unittest.TestCase):
+    """DCA-02: Must-ride matching for DCA ride names with special characters."""
+
+    def test_web_slingers_colon_match(self):
+        """WEB SLINGERS has a colon in its name. Must-ride matching should work
+        whether the user includes the colon or not."""
+        rides = _dca_open_rides()
+        with patch(_PATCH_LIVE, return_value=rides), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            # User omits the colon
+            result = disney_cli.plan_route(
+                "dca", "09:00", 8,
+                ["WEB SLINGERS A Spider-Man Adventure"]
+            )
+
+        self.assertNotIn("error", result)
+        must_stops = [s for s in result["itinerary"]["stops"] if s.get("is_must_ride")]
+        self.assertEqual(len(must_stops), 1)
+        self.assertIn("WEB SLINGERS", must_stops[0]["name"])
+
+    def test_monsters_inc_comma_match(self):
+        """Monsters, Inc. has a comma and period. Must-ride matching should work
+        with partial name input."""
+        rides = _dca_open_rides()
+        with patch(_PATCH_LIVE, return_value=rides), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route(
+                "dca", "09:00", 8,
+                ["Monsters"]
+            )
+
+        self.assertNotIn("error", result)
+        must_stops = [s for s in result["itinerary"]["stops"] if s.get("is_must_ride")]
+        self.assertEqual(len(must_stops), 1)
+        self.assertIn("Monsters", must_stops[0]["name"])
+
+    def test_guardians_exclamation_match(self):
+        """Guardians of the Galaxy has an exclamation mark. Should match
+        with or without the exclamation mark."""
+        rides = _dca_open_rides()
+        with patch(_PATCH_LIVE, return_value=rides), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route(
+                "dca", "09:00", 8,
+                ["Guardians of the Galaxy"]
+            )
+
+        self.assertNotIn("error", result)
+        must_stops = [s for s in result["itinerary"]["stops"] if s.get("is_must_ride")]
+        self.assertEqual(len(must_stops), 1)
+        self.assertIn("Guardians", must_stops[0]["name"])
+
+
+class TestDCAExcludedAttractions(unittest.TestCase):
+    """DCA-03: DCA excluded attractions are filtered from route planning."""
+
+    def test_dca_excluded_not_in_park_rides(self):
+        """Verify none of the DCA excluded attractions appear in PARK_RIDES['dca']."""
+        dca_rides = set(disney_cli.PARK_RIDES.get("dca", {}).keys())
+        dca_excluded = {
+            "Jessie's Critter Carousel",
+            "Mickey's PhilharMagic",
+            "Turtle Talk with Crush",
+            "Animation Academy",
+            "World of Color Happiness!",
+            "World of Color",
+            "Sorcerer's Workshop",
+            "Redwood Creek Challenge Trail",
+            "The Bakery Tour",
+            "Games of Pixar Pier",
+        }
+        overlap = dca_rides & dca_excluded
+        self.assertEqual(overlap, set(), f"DCA rides overlap with excluded: {overlap}")
+
+    def test_dca_excluded_are_in_excluded_set(self):
+        """Verify DCA non-ride attractions are in the EXCLUDED_ATTRACTIONS set."""
+        dca_excluded = [
+            "Jessie's Critter Carousel",
+            "Mickey's PhilharMagic",
+            "Turtle Talk with Crush",
+            "Animation Academy",
+            "World of Color Happiness!",
+            "World of Color",
+            "Sorcerer's Workshop",
+            "Redwood Creek Challenge Trail",
+            "The Bakery Tour",
+            "Games of Pixar Pier",
+        ]
+        for name in dca_excluded:
+            self.assertIn(name, disney_cli.EXCLUDED_ATTRACTIONS,
+                          f"'{name}' missing from EXCLUDED_ATTRACTIONS")
+
+    def test_dca_excluded_filtered_from_mock_api(self):
+        """Simulate an API response containing DCA non-ride entries and verify
+        they are filtered out by the exclusion logic in fetch_live_ride_data."""
+        # Build mock Queue-Times API response with rides and non-rides
+        mock_qt_response = {
+            "lands": [
+                {
+                    "name": "Pixar Pier",
+                    "rides": [
+                        {"name": "Incredicoaster", "is_open": True, "wait_time": 30},
+                        {"name": "Jessie's Critter Carousel", "is_open": True, "wait_time": 5},
+                        {"name": "Games of Pixar Pier", "is_open": True, "wait_time": 0},
+                    ]
+                },
+                {
+                    "name": "Hollywood Land",
+                    "rides": [
+                        {"name": "Monsters, Inc. Mike & Sulley to the Rescue!", "is_open": True, "wait_time": 15},
+                        {"name": "Animation Academy", "is_open": True, "wait_time": 0},
+                        {"name": "Mickey's PhilharMagic", "is_open": True, "wait_time": 10},
+                    ]
+                }
+            ]
+        }
+        with patch(_PATCH_WAITS, return_value=mock_qt_response), \
+             patch(_PATCH_LIVE_API, side_effect=Exception("skip wiki")):
+            rides = disney_cli.fetch_live_ride_data("dca")
+
+        ride_names = {r["name"] for r in rides}
+        # Real rides should be present
+        self.assertIn("Incredicoaster", ride_names)
+        self.assertIn("Monsters, Inc. Mike & Sulley to the Rescue!", ride_names)
+        # Excluded attractions should NOT be present
+        self.assertNotIn("Jessie's Critter Carousel", ride_names)
+        self.assertNotIn("Games of Pixar Pier", ride_names)
+        self.assertNotIn("Animation Academy", ride_names)
+        self.assertNotIn("Mickey's PhilharMagic", ride_names)
+
+
+class TestDCAValidateInputs(unittest.TestCase):
+    """DCA-04: validate_plan_inputs() with DCA park and DCA-specific must-ride names."""
+
+    def test_dca_valid_inputs(self):
+        """Valid DCA inputs should return valid=True."""
+        result = disney_cli.validate_plan_inputs(
+            "dca", "09:00", 8, ["Radiator Springs Racers"]
+        )
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["issues"], [])
+
+    def test_dca_valid_special_char_must_ride(self):
+        """DCA must-ride with special characters should validate correctly."""
+        result = disney_cli.validate_plan_inputs(
+            "dca", "10:00", 6,
+            ["Guardians of the Galaxy - Mission: BREAKOUT!",
+             "WEB SLINGERS: A Spider-Man Adventure"]
+        )
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["issues"], [])
+
+    def test_dca_unknown_must_ride(self):
+        """A nonexistent ride for DCA should be flagged."""
+        result = disney_cli.validate_plan_inputs(
+            "dca", "09:00", 8, ["Splash Mountain"]
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("not found" in i for i in result["issues"]))
+
+    def test_dca_all_zones_have_walking_times(self):
+        """Verify every zone used by a DCA ride has complete zone-pair coverage."""
+        dca_rides = disney_cli.PARK_RIDES.get("dca", {})
+        zones_used = set()
+        for meta in dca_rides.values():
+            zones_used.add(meta["zone"])
+        zones_used.add("buena_vista_street")  # entrance
+
+        dca_zones = disney_cli.PARK_ZONES.get("dca", {})
+        missing_pairs = []
+        zone_list = sorted(zones_used)
+        for i, z1 in enumerate(zone_list):
+            for z2 in zone_list[i+1:]:
+                pair = (z1, z2)
+                reverse = (z2, z1)
+                if pair not in dca_zones and reverse not in dca_zones:
+                    missing_pairs.append(pair)
+
+        self.assertEqual(missing_pairs, [],
+                         f"Missing DCA zone pairs: {missing_pairs}")
+
+    def test_dca_guardians_zone_is_avengers_campus(self):
+        """Guardians of the Galaxy should be in avengers_campus zone, not hollywood_land."""
+        meta = disney_cli.PARK_RIDES["dca"]["Guardians of the Galaxy - Mission: BREAKOUT!"]
+        self.assertEqual(meta["zone"], "avengers_campus")
+
+    def test_dca_little_mermaid_name_matches_api(self):
+        """The Little Mermaid ride name should start with 'The' to match the API."""
+        dca_rides = disney_cli.PARK_RIDES.get("dca", {})
+        mermaid_names = [n for n in dca_rides if "mermaid" in n.lower() or "ariel" in n.lower()]
+        self.assertEqual(len(mermaid_names), 1)
+        self.assertTrue(mermaid_names[0].startswith("The "),
+                        f"Expected 'The Little Mermaid...' but got '{mermaid_names[0]}'")
+
+
+# ---------------------------------------------------------------------------
 # Summary of findings (printed when running directly)
 # ---------------------------------------------------------------------------
 FINDINGS_SUMMARY = """

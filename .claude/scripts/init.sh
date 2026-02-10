@@ -182,7 +182,7 @@ PARK_RIDES = {
         "Mickey & Minnie's Runaway Railway": {"zone": "toontown", "duration": 5, "tier": "big"},
     },
     "dca": {
-        "Guardians of the Galaxy - Mission: BREAKOUT!": {"zone": "hollywood_land", "duration": 3, "tier": "big"},
+        "Guardians of the Galaxy - Mission: BREAKOUT!": {"zone": "avengers_campus", "duration": 3, "tier": "big"},
         "WEB SLINGERS: A Spider-Man Adventure": {"zone": "avengers_campus", "duration": 5, "tier": "big"},
         "Radiator Springs Racers": {"zone": "cars_land", "duration": 5, "tier": "big"},
         "Incredicoaster": {"zone": "pixar_pier", "duration": 3, "tier": "big"},
@@ -197,7 +197,7 @@ PARK_RIDES = {
         "Silly Symphony Swings": {"zone": "paradise_gardens", "duration": 3, "tier": "small"},
         "Golden Zephyr": {"zone": "paradise_gardens", "duration": 3, "tier": "small"},
         "Jumpin' Jellyfish": {"zone": "pixar_pier", "duration": 2, "tier": "small"},
-        "Little Mermaid - Ariel's Undersea Adventure": {"zone": "paradise_gardens", "duration": 6, "tier": "small"},
+        "The Little Mermaid - Ariel's Undersea Adventure": {"zone": "paradise_gardens", "duration": 6, "tier": "small"},
         "Pixar Pal-A-Round": {"zone": "pixar_pier", "duration": 8, "tier": "small"},
     },
 }
