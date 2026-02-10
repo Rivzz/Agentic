@@ -1599,6 +1599,258 @@ class TestFormatScheduleForDate(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# Inline input validation tests (interactive mode)
+# ---------------------------------------------------------------------------
+class TestInlineValidationPark(unittest.TestCase):
+    """IV-01: Interactive plan-route re-prompts on invalid park name."""
+
+    def test_invalid_park_reprompts(self):
+        """User enters 'magic-kingdom' first, then 'disneyland'. The first
+        entry should produce an error message and the second should be accepted."""
+        # Simulate: menu choice "8", invalid park, valid park, then valid
+        # inputs for remaining fields, then quit
+        input_sequence = [
+            "8",                    # choose plan-route
+            "magic-kingdom",        # invalid park -> re-prompt
+            "disneyland",           # valid park
+            "09:00",                # valid time
+            "8",                    # valid hours
+            "",                     # no must-rides
+            "q",                    # quit
+        ]
+        printed = []
+        original_print = print
+
+        def mock_print(*args, **kwargs):
+            msg = " ".join(str(a) for a in args)
+            printed.append(msg)
+
+        with patch("builtins.input", side_effect=input_sequence), \
+             patch("builtins.print", side_effect=mock_print), \
+             patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None), \
+             patch("disney_cli.fetch_park_hours", return_value=None):
+            disney_cli.interactive_menu()
+
+        # Should have printed an invalid park error message
+        invalid_park_msgs = [m for m in printed if "Invalid park" in m and "magic-kingdom" in m]
+        self.assertGreaterEqual(len(invalid_park_msgs), 1,
+                                f"Expected 'Invalid park' message for 'magic-kingdom'. Printed: {printed}")
+
+
+class TestInlineValidationTime(unittest.TestCase):
+    """IV-02: Interactive plan-route re-prompts on invalid arrival time."""
+
+    def test_invalid_time_reprompts(self):
+        """User enters 'banana' as time first, then '09:00'. The first
+        entry should produce an error message about HH:MM format."""
+        input_sequence = [
+            "8",                    # choose plan-route
+            "disneyland",           # valid park
+            "banana",               # invalid time -> re-prompt
+            "09:00",                # valid time
+            "8",                    # valid hours
+            "",                     # no must-rides
+            "q",                    # quit
+        ]
+        printed = []
+
+        def mock_print(*args, **kwargs):
+            msg = " ".join(str(a) for a in args)
+            printed.append(msg)
+
+        with patch("builtins.input", side_effect=input_sequence), \
+             patch("builtins.print", side_effect=mock_print), \
+             patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None), \
+             patch("disney_cli.fetch_park_hours", return_value=None):
+            disney_cli.interactive_menu()
+
+        # Should have printed an invalid time error message
+        invalid_time_msgs = [m for m in printed if "Invalid time" in m and "banana" in m]
+        self.assertGreaterEqual(len(invalid_time_msgs), 1,
+                                f"Expected 'Invalid time' message for 'banana'. Printed: {printed}")
+
+
+class TestInlineValidationHours(unittest.TestCase):
+    """IV-03: Interactive plan-route re-prompts on invalid hours."""
+
+    def test_invalid_hours_reprompts(self):
+        """User enters 'abc' as hours first, then '-2', then '8'. The first
+        two entries should produce error messages."""
+        input_sequence = [
+            "8",                    # choose plan-route
+            "disneyland",           # valid park
+            "09:00",                # valid time
+            "abc",                  # invalid hours (not a number) -> re-prompt
+            "-2",                   # invalid hours (negative) -> re-prompt
+            "8",                    # valid hours
+            "",                     # no must-rides
+            "q",                    # quit
+        ]
+        printed = []
+
+        def mock_print(*args, **kwargs):
+            msg = " ".join(str(a) for a in args)
+            printed.append(msg)
+
+        with patch("builtins.input", side_effect=input_sequence), \
+             patch("builtins.print", side_effect=mock_print), \
+             patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None), \
+             patch("disney_cli.fetch_park_hours", return_value=None):
+            disney_cli.interactive_menu()
+
+        # Should have printed an invalid duration error for 'abc'
+        not_number_msgs = [m for m in printed if "Invalid duration" in m and "abc" in m]
+        self.assertGreaterEqual(len(not_number_msgs), 1,
+                                f"Expected 'Invalid duration' message for 'abc'. Printed: {printed}")
+        # Should have printed an invalid duration error for negative
+        negative_msgs = [m for m in printed if "Invalid duration" in m and "greater than 0" in m]
+        self.assertGreaterEqual(len(negative_msgs), 1,
+                                f"Expected 'greater than 0' message for '-2'. Printed: {printed}")
+
+
+class TestInlineValidationMustRidesSoft(unittest.TestCase):
+    """IV-04: Interactive plan-route warns about unrecognized must-rides but proceeds."""
+
+    def test_unknown_must_ride_warns(self):
+        """User enters a must-ride 'Nonexistent Ride' that is not in the database.
+        Should print a soft warning note but proceed to plan the route."""
+        input_sequence = [
+            "8",                    # choose plan-route
+            "disneyland",           # valid park
+            "09:00",                # valid time
+            "8",                    # valid hours
+            "Nonexistent Ride",     # unknown must-ride (soft warning)
+            "q",                    # quit
+        ]
+        printed = []
+
+        def mock_print(*args, **kwargs):
+            msg = " ".join(str(a) for a in args)
+            printed.append(msg)
+
+        with patch("builtins.input", side_effect=input_sequence), \
+             patch("builtins.print", side_effect=mock_print), \
+             patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None), \
+             patch("disney_cli.fetch_park_hours", return_value=None):
+            disney_cli.interactive_menu()
+
+        # Should have a Note about the unrecognized ride
+        note_msgs = [m for m in printed if "Note:" in m and "Nonexistent Ride" in m]
+        self.assertGreaterEqual(len(note_msgs), 1,
+                                f"Expected 'Note:' message for 'Nonexistent Ride'. Printed: {printed}")
+        # Should still have proceeded to call plan_route (check for "Data fetched" or warnings)
+        route_msgs = [m for m in printed if "Data fetched" in m or "Warning:" in m or "Total rides:" in m]
+        self.assertGreater(len(route_msgs), 0,
+                           f"Expected route output after soft validation. Printed: {printed}")
+
+
+class TestInlineValidationNoValidatePrompt(unittest.TestCase):
+    """IV-05: The 'Validate only?' prompt has been removed from interactive mode."""
+
+    def test_no_validate_prompt(self):
+        """User goes through plan-route flow. There should be no 'Validate only?'
+        prompt -- the flow should go straight from must-rides to execution."""
+        input_sequence = [
+            "8",                    # choose plan-route
+            "disneyland",           # valid park
+            "09:00",                # valid time
+            "8",                    # valid hours
+            "",                     # no must-rides
+            # NO 'y/N' prompt expected here -- next input is for the menu
+            "q",                    # quit
+        ]
+        # If the 'Validate only?' prompt still existed, it would consume "q"
+        # as input and then raise StopIteration on the next input() call.
+        # With it removed, "q" goes to the menu loop and exits cleanly.
+        with patch("builtins.input", side_effect=input_sequence), \
+             patch("builtins.print"), \
+             patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None), \
+             patch("disney_cli.fetch_park_hours", return_value=None):
+            # Should complete without StopIteration (which would mean extra input() calls)
+            try:
+                disney_cli.interactive_menu()
+            except StopIteration:
+                self.fail("StopIteration raised -- the 'Validate only?' prompt may still exist, "
+                          "consuming an extra input")
+
+
+class TestInlineValidationMustRideSuggestion(unittest.TestCase):
+    """IV-06: Must-ride soft validation shows 'Did you mean' suggestions."""
+
+    def test_unknown_ride_with_no_close_match(self):
+        """User enters 'Totally Fake Ride' which has no close match at all.
+        Should get a Note about using defaults."""
+        input_sequence = [
+            "8",                    # choose plan-route
+            "disneyland",           # valid park
+            "09:00",                # valid time
+            "8",                    # valid hours
+            "Totally Fake Ride",    # no match at all -> defaults note
+            "q",                    # quit
+        ]
+        printed = []
+
+        def mock_print(*args, **kwargs):
+            msg = " ".join(str(a) for a in args)
+            printed.append(msg)
+
+        with patch("builtins.input", side_effect=input_sequence), \
+             patch("builtins.print", side_effect=mock_print), \
+             patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None), \
+             patch("disney_cli.fetch_park_hours", return_value=None):
+            disney_cli.interactive_menu()
+
+        # Should have a Note about the unrecognized ride using defaults
+        note_msgs = [m for m in printed if "Note:" in m and "Totally Fake Ride" in m and "defaults" in m]
+        self.assertGreaterEqual(len(note_msgs), 1,
+                                f"Expected defaults note for 'Totally Fake Ride'. Printed: {printed}")
+
+    def test_close_match_suggestion(self):
+        """User enters 'Matterhorn' (which matches via _match_ride_name substring).
+        The soft validation should NOT show a warning since it matches.
+        Then user enters 'Bobsled' (substring of Matterhorn Bobsleds) which also
+        matches. Test verifies known rides don't produce warnings."""
+        input_sequence = [
+            "8",                    # choose plan-route
+            "disneyland",           # valid park
+            "09:00",                # valid time
+            "8",                    # valid hours
+            "Matterhorn Bobsleds",  # exact match -> no warning
+            "q",                    # quit
+        ]
+        printed = []
+
+        def mock_print(*args, **kwargs):
+            msg = " ".join(str(a) for a in args)
+            printed.append(msg)
+
+        with patch("builtins.input", side_effect=input_sequence), \
+             patch("builtins.print", side_effect=mock_print), \
+             patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
+             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None), \
+             patch("disney_cli.fetch_park_hours", return_value=None):
+            disney_cli.interactive_menu()
+
+        # Should NOT have any Note warnings for a known ride
+        note_msgs = [m for m in printed if "Note:" in m and "Matterhorn" in m]
+        self.assertEqual(len(note_msgs), 0,
+                         f"Should not warn about known ride 'Matterhorn Bobsleds'. Printed: {printed}")
+
+
+# ---------------------------------------------------------------------------
 # Summary of findings (printed when running directly)
 # ---------------------------------------------------------------------------
 FINDINGS_SUMMARY = """

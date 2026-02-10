@@ -1235,28 +1235,53 @@ def interactive_menu():
         cmd = cmd_map.get(choice, choice)
 
         if cmd == "plan-route":
-            park = input("  Park [disneyland]: ").strip() or "disneyland"
-            arrive = input("  Arrive time HH:MM [09:00]: ").strip() or "09:00"
-            hours_str = input("  Hours at park [8]: ").strip() or "8"
+            # --- Park input with inline validation ---
+            while True:
+                park = input("  Park [disneyland]: ").strip() or "disneyland"
+                if park.lower() in QUEUE_TIMES_IDS:
+                    break
+                valid_parks = ", ".join(sorted(set(QUEUE_TIMES_IDS.keys())))
+                print(f"  Invalid park: '{park}'. Valid parks: {valid_parks}")
+
+            # --- Arrive time input with inline validation ---
+            while True:
+                arrive = input("  Arrive time HH:MM [09:00]: ").strip() or "09:00"
+                try:
+                    today = datetime.now().strftime("%Y-%m-%d")
+                    datetime.strptime(f"{today} {arrive}", "%Y-%m-%d %H:%M")
+                    break
+                except ValueError:
+                    print(f"  Invalid time: '{arrive}'. Use HH:MM 24-hour format (e.g., 09:00, 14:30)")
+
+            # --- Hours input with inline validation ---
+            while True:
+                hours_str = input("  Hours at park [8]: ").strip() or "8"
+                try:
+                    hours_val = float(hours_str)
+                    if hours_val <= 0:
+                        print(f"  Invalid duration: {hours_str}h. Must be greater than 0.")
+                        continue
+                    break
+                except ValueError:
+                    print(f"  Invalid duration: '{hours_str}'. Enter a number (e.g., 8, 4.5)")
+
+            # --- Must-rides input with soft inline validation ---
             must_str = input("  Must-ride list (comma-separated, or Enter to skip): ").strip()
             must_list = [r.strip() for r in must_str.split(",") if r.strip()] if must_str else None
-            validate_only = input("  Validate only? (y/N): ").strip().lower() == "y"
-            if validate_only:
-                try:
-                    vresult = validate_plan_inputs(park, arrive, float(hours_str), must_list)
-                    if vresult["valid"]:
-                        print("  All inputs valid.")
-                    else:
-                        print("  Validation issues:")
-                        for issue in vresult["issues"]:
-                            print(f"    - {issue}")
-                        for sug in vresult["suggestions"]:
-                            print(f"    {sug}")
-                except Exception as e:
-                    print(f"  Error: {e}", file=sys.stderr)
-                continue
+            if must_list:
+                park_key = "disneyland" if park.lower() in ("disneyland", "dl") else park.lower()
+                rides_meta = PARK_RIDES.get(park_key, {})
+                for mr in must_list:
+                    matched = _match_ride_name(mr, rides_meta)
+                    if not matched:
+                        close_matches = [k for k in rides_meta if mr.lower() in k.lower() or k.lower() in mr.lower()]
+                        if close_matches:
+                            print(f"  Note: '{mr}' not in database. Did you mean: {', '.join(close_matches)}?")
+                        else:
+                            print(f"  Note: '{mr}' not in database (will use defaults if found live)")
+
             try:
-                result = plan_route(park, arrive, float(hours_str), must_list)
+                result = plan_route(park, arrive, hours_val, must_list)
                 if "error" in result:
                     print(f"  {result['error']}")
                 else:
