@@ -88,39 +88,27 @@ def _patch_plan_route(open_rides, closed_names=None, crowd=None, closing_dt=None
 class TestZeroHours(unittest.TestCase):
     """EC-01: User enters 0 hours for visit duration."""
 
-    def test_zero_hours_returns_empty_route(self):
-        """User says they want to stay 0 hours. Should get an empty itinerary
-        rather than a crash. The current behavior returns an empty stops list
-        with zero totals, but gives no warning that the duration is nonsensical."""
-        rides = _standard_open_rides()
-        with patch(_PATCH_LIVE, return_value=rides), \
-             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
-             patch(_PATCH_CLOSING, return_value=None):
-            result = disney_cli.plan_route("disneyland", "09:00", 0, None)
+    def test_zero_hours_returns_error(self):
+        """User says they want to stay 0 hours. Should get a clear error
+        message explaining that duration must be greater than 0."""
+        result = disney_cli.plan_route("disneyland", "09:00", 0, None)
 
-        self.assertNotIn("error", result)
-        self.assertEqual(result["itinerary"]["summary"]["total_rides"], 0)
-        # FINDING: No warning is given that 0 hours is an invalid/useless input.
-        # A user would see an empty itinerary with no explanation.
-        self.assertEqual(result["warnings"], [])
+        self.assertIn("error", result)
+        self.assertIn("duration", result["error"].lower())
+        self.assertIn("greater than 0", result["error"].lower())
 
 
 class TestNegativeHours(unittest.TestCase):
     """EC-02: User enters a negative visit duration (e.g., -2 hours)."""
 
-    def test_negative_hours_returns_empty_route(self):
-        """User accidentally enters -2 hours. The system should ideally reject
-        this with a clear error, but currently produces an empty itinerary
-        with no warning or error message."""
-        rides = _standard_open_rides()
-        with patch(_PATCH_LIVE, return_value=rides), \
-             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
-             patch(_PATCH_CLOSING, return_value=None):
-            result = disney_cli.plan_route("disneyland", "09:00", -2, None)
+    def test_negative_hours_returns_error(self):
+        """User accidentally enters -2 hours. Should get a clear error
+        message explaining that duration must be greater than 0."""
+        result = disney_cli.plan_route("disneyland", "09:00", -2, None)
 
-        self.assertNotIn("error", result)
-        self.assertEqual(result["itinerary"]["summary"]["total_rides"], 0)
-        # FINDING: Negative hours silently accepted. User gets empty plan, no explanation.
+        self.assertIn("error", result)
+        self.assertIn("duration", result["error"].lower())
+        self.assertIn("-2", result["error"])
 
 
 class TestFractionalHours(unittest.TestCase):
@@ -165,65 +153,53 @@ class TestMalformedArriveTime(unittest.TestCase):
     """EC-05: User enters a malformed arrival time string."""
 
     def test_garbage_time_string(self):
-        """User types 'banana' as arrival time. The code silently falls back
-        to datetime.now(). User gets a plan but has no idea the arrival time
-        was ignored."""
-        rides = _standard_open_rides()
-        with patch(_PATCH_LIVE, return_value=rides), \
-             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
-             patch(_PATCH_CLOSING, return_value=None):
-            result = disney_cli.plan_route("disneyland", "banana", 8, None)
+        """User types 'banana' as arrival time. Should get a clear error
+        explaining the expected HH:MM format."""
+        result = disney_cli.plan_route("disneyland", "banana", 8, None)
 
-        self.assertNotIn("error", result)
-        # FINDING: arrive_time in the result still says "banana" even though
-        # it was actually ignored and datetime.now() was used internally.
-        self.assertEqual(result["arrive_time"], "banana")
-        # The itinerary timestamps will be based on now(), not the requested time.
+        self.assertIn("error", result)
+        self.assertIn("banana", result["error"])
+        self.assertIn("HH:MM", result["error"])
 
     def test_12hour_format_time(self):
-        """User enters '9:00 AM' instead of '09:00'. This fails strptime
-        and silently falls back to now()."""
-        rides = _standard_open_rides()
-        with patch(_PATCH_LIVE, return_value=rides), \
-             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
-             patch(_PATCH_CLOSING, return_value=None):
-            result = disney_cli.plan_route("disneyland", "9:00 AM", 8, None)
+        """User enters '9:00 AM' instead of '09:00'. Should get a clear error
+        explaining the expected 24-hour format."""
+        result = disney_cli.plan_route("disneyland", "9:00 AM", 8, None)
 
-        self.assertNotIn("error", result)
-        # FINDING: 12-hour format silently rejected. Result says arrive_time="9:00 AM"
-        # but actual calculation used datetime.now().
+        self.assertIn("error", result)
+        self.assertIn("9:00 AM", result["error"])
+        self.assertIn("HH:MM", result["error"])
 
     def test_out_of_range_time(self):
-        """User enters '25:00' which is not a valid hour."""
-        rides = _standard_open_rides()
-        with patch(_PATCH_LIVE, return_value=rides), \
-             patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
-             patch(_PATCH_CLOSING, return_value=None):
-            result = disney_cli.plan_route("disneyland", "25:00", 8, None)
+        """User enters '25:00' which is not a valid hour. Should get a clear error."""
+        result = disney_cli.plan_route("disneyland", "25:00", 8, None)
 
-        self.assertNotIn("error", result)
-        # FINDING: Invalid hour silently falls back to now(). No warning.
+        self.assertIn("error", result)
+        self.assertIn("25:00", result["error"])
 
 
 class TestEmptyMustRideString(unittest.TestCase):
     """EC-06: User enters an empty or whitespace-only must-ride."""
 
     def test_empty_string_in_must_rides_list(self):
-        """User passes must_rides=[""] -- an empty string entry. The select_rides
-        function will try to match "" against ride names."""
+        """User passes must_rides=[""] -- the empty entry should be stripped
+        and the plan should proceed with auto-selection (no must-rides)."""
         rides = _standard_open_rides()
         with patch(_PATCH_LIVE, return_value=rides), \
              patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
              patch(_PATCH_CLOSING, return_value=None):
             result = disney_cli.plan_route("disneyland", "09:00", 8, [""])
 
-        # FINDING: Empty string "" partial-match logic (line 473: "" in r["name"].lower())
-        # is always True, so it matches the FIRST ride in open_rides. The user gets a
-        # must-ride they never asked for, with no indication that their input was empty.
         self.assertNotIn("error", result)
+        # Empty must-rides are stripped; no ride should be marked as must-ride
+        must_stops = [s for s in result["itinerary"]["stops"] if s.get("is_must_ride")]
+        self.assertEqual(len(must_stops), 0)
+        # must_rides_requested should be empty after sanitization
+        self.assertEqual(result["must_rides_requested"], [])
 
     def test_whitespace_must_ride(self):
-        """User accidentally enters '  ' as a must-ride name."""
+        """User accidentally enters '  ' as a must-ride name. Should be
+        stripped and treated as no must-rides."""
         rides = _standard_open_rides()
         with patch(_PATCH_LIVE, return_value=rides), \
              patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
@@ -231,15 +207,17 @@ class TestEmptyMustRideString(unittest.TestCase):
             result = disney_cli.plan_route("disneyland", "09:00", 8, ["   "])
 
         self.assertNotIn("error", result)
-        # FINDING: Whitespace string after .strip() becomes "", same issue as above.
+        must_stops = [s for s in result["itinerary"]["stops"] if s.get("is_must_ride")]
+        self.assertEqual(len(must_stops), 0)
+        self.assertEqual(result["must_rides_requested"], [])
 
 
 class TestDuplicateMustRides(unittest.TestCase):
     """EC-07: User enters the same ride twice in must-ride list."""
 
     def test_duplicate_must_ride(self):
-        """User enters 'Space Mountain,Space Mountain'. The second instance
-        should ideally be ignored, not cause errors."""
+        """User enters 'Space Mountain,Space Mountain'. The duplicate should
+        be removed with a warning, and no false 'closed or not found' message."""
         rides = _standard_open_rides()
         with patch(_PATCH_LIVE, return_value=rides), \
              patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
@@ -250,15 +228,18 @@ class TestDuplicateMustRides(unittest.TestCase):
             )
 
         self.assertNotIn("error", result)
-        # Count how many times Space Mountain appears as a must-ride stop
+        # Should have a dedup warning
+        dedup_warnings = [w for w in result.get("warnings", []) if "Duplicate" in w]
+        self.assertEqual(len(dedup_warnings), 1)
+        self.assertIn("Space Mountain", dedup_warnings[0])
+        # No false "closed or not found" warnings
+        closed_warnings = [w for w in result.get("warnings", []) if "closed or not found" in w]
+        self.assertEqual(len(closed_warnings), 0)
+        # Space Mountain should appear exactly once as must-ride
         must_ride_stops = [
             s for s in result["itinerary"]["stops"]
             if s["name"] == "Space Mountain" and s.get("is_must_ride")
         ]
-        # FINDING: The duplicate check (line 477: if found not in selected) prevents
-        # adding it twice, but then the second "Space Mountain" triggers the "not found"
-        # path, generating a substitution warning. User sees confusing output:
-        #   "'Space Mountain' is closed or not found" + substitution
         self.assertEqual(len(must_ride_stops), 1)
 
 
@@ -390,7 +371,8 @@ class TestVisitTooShortForAnyRide(unittest.TestCase):
 
     def test_five_minute_visit(self):
         """User says they have 5 minutes. Walk time + any wait + ride duration
-        exceeds the window for all rides. Should get an empty itinerary."""
+        exceeds the window for all rides. Should get an empty itinerary
+        with a diagnostic warning explaining why."""
         rides = [
             _mock_ride("Space Mountain", wait=45, duration=5, zone="tomorrowland", tier="big"),
             _mock_ride("Matterhorn Bobsleds", wait=30, duration=4, zone="fantasyland", tier="big"),
@@ -402,11 +384,11 @@ class TestVisitTooShortForAnyRide(unittest.TestCase):
             result = disney_cli.plan_route("disneyland", "09:00", 0.083, None)
 
         self.assertNotIn("error", result)
-        # Walk from main_street to tomorrowland=3min + wait 45 + ride 5 = 53 min > 5 min
-        # Walk from main_street to fantasyland=4min + wait 30 + ride 4 = 38 min > 5 min
         self.assertEqual(result["itinerary"]["summary"]["total_rides"], 0)
-        # FINDING: No warning that the visit duration was too short for any ride.
-        # User just sees an empty itinerary.
+        # Should have a diagnostic warning explaining no rides fit
+        diag_warnings = [w for w in result.get("warnings", []) if "No rides fit" in w]
+        self.assertEqual(len(diag_warnings), 1)
+        self.assertIn("Shortest ride needs", diag_warnings[0])
 
 
 class TestMustRideAllClosed(unittest.TestCase):
@@ -446,7 +428,7 @@ class TestMustRidePartialMatchAmbiguity(unittest.TestCase):
 
     def test_ambiguous_partial_match(self):
         """User types 'Star' which could match 'Star Tours' or 'Star Wars: Rise
-        of the Resistance'. The first match wins."""
+        of the Resistance'. Should pick the first but warn about ambiguity."""
         rides = [
             _mock_ride("Star Tours - The Adventures Continue", wait=15, duration=5, zone="tomorrowland", tier="small"),
             _mock_ride("Star Wars: Rise of the Resistance", wait=90, duration=18, zone="galaxys_edge", tier="big"),
@@ -461,11 +443,13 @@ class TestMustRidePartialMatchAmbiguity(unittest.TestCase):
         must_ride_stops = [
             s for s in result["itinerary"]["stops"] if s.get("is_must_ride")
         ]
-        # FINDING: Partial match uses substring containment (line 473). "star" is in
-        # both ride names. The FIRST ride in the open_rides list that matches wins.
-        # This means the match depends on API return order, which is unpredictable.
-        # User has no way to disambiguate.
         self.assertEqual(len(must_ride_stops), 1)
+        # Should have an ambiguity warning listing both rides
+        ambig_warnings = [w for w in result.get("warnings", []) if "matched multiple" in w]
+        self.assertEqual(len(ambig_warnings), 1)
+        self.assertIn("Star Tours", ambig_warnings[0])
+        self.assertIn("Star Wars", ambig_warnings[0])
+        self.assertIn("Be more specific", ambig_warnings[0])
 
 
 class TestMustRidesExceedTimeBudget(unittest.TestCase):
@@ -504,19 +488,14 @@ class TestMustRidesExceedTimeBudget(unittest.TestCase):
 class TestInvalidParkName(unittest.TestCase):
     """EC-17: User enters an invalid park name."""
 
-    def test_invalid_park_raises_error(self):
-        """User types 'magic-kingdom' instead of 'disneyland'. The code
-        calls fetch_wait_times() which does QUEUE_TIMES_IDS[park.lower()],
-        causing a KeyError."""
-        # We need to let fetch_live_ride_data actually run to hit the KeyError
-        # in fetch_wait_times (not mocked)
-        with patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
-             patch(_PATCH_CLOSING, return_value=None):
-            with self.assertRaises(KeyError):
-                disney_cli.plan_route("magic-kingdom", "09:00", 8, None)
-        # FINDING: Invalid park name causes an unhandled KeyError that propagates
-        # up as a crash. In interactive mode it is caught by the generic except
-        # block (line 828), but in CLI mode it produces a traceback.
+    def test_invalid_park_returns_error(self):
+        """User types 'magic-kingdom' instead of 'disneyland'. Should get a
+        clear error message listing valid park names."""
+        result = disney_cli.plan_route("magic-kingdom", "09:00", 8, None)
+
+        self.assertIn("error", result)
+        self.assertIn("magic-kingdom", result["error"])
+        self.assertIn("Valid parks", result["error"])
 
 
 class TestArriveAfterParkCloses(unittest.TestCase):
@@ -587,9 +566,9 @@ class TestFormatItineraryEmptyRoute(unittest.TestCase):
 class TestFormatItineraryLongRideName(unittest.TestCase):
     """EC-21: Ride name exceeds 40-character column width."""
 
-    def test_long_name_truncated(self):
-        """A ride name with must-ride tag and substitution suffix can exceed
-        the 40-char limit, causing truncation."""
+    def test_long_name_preserves_tags(self):
+        """A ride name with must-ride tag and substitution suffix should
+        truncate the base name but always show the * and (sub for ...) tags."""
         itinerary = {
             "stops": [{
                 "stop": 1,
@@ -615,13 +594,10 @@ class TestFormatItineraryLongRideName(unittest.TestCase):
             }
         }
         output = disney_cli.format_itinerary(itinerary)
-        # The name with tags would be:
-        # "Guardians of the Galaxy - Mission: BREAKOUT! * (sub for Spider-Man)"
-        # which is ~65 chars, so it gets truncated to 37 + "..."
-        self.assertIn("...", output)
-        # FINDING: Truncation cuts off the must-ride indicator (*) and substitution
-        # info for long ride names. User cannot see that this was a must-ride or
-        # a substitution.
+        # The must-ride star should be visible in the output
+        self.assertIn("*", output)
+        # The substitution info should be visible
+        self.assertIn("sub for", output)
 
 
 class TestMustRideUnicodeCharacters(unittest.TestCase):
@@ -742,10 +718,10 @@ class TestCalculateRouteExactFit(unittest.TestCase):
 class TestSubstitutionChainExhaustion(unittest.TestCase):
     """EC-27: Multiple must-rides are closed and substitution pool runs dry."""
 
-    def test_substitution_exhaustion(self):
+    def test_substitution_falls_back_to_small_tier(self):
         """User requests 3 must-rides, all closed. Only 1 big-tier ride is
-        open for substitution. First substitution succeeds, but the next two
-        have no more big-tier rides to substitute with."""
+        open for substitution. After big-tier is exhausted, small-tier rides
+        should be tried as substitutes."""
         open_rides = [
             _mock_ride("Haunted Mansion", wait=20, duration=9, zone="new_orleans", tier="big"),
             _mock_ride("Jungle Cruise", wait=10, duration=8, zone="adventureland", tier="small"),
@@ -769,12 +745,66 @@ class TestSubstitutionChainExhaustion(unittest.TestCase):
         # Should have "closed or not found" warnings for all 3
         closed_warnings = [w for w in warnings if "closed or not found" in w]
         self.assertEqual(len(closed_warnings), 3)
-        # Only 1 substitution should succeed (Haunted Mansion is the only big-tier open)
-        sub_warnings = [w for w in warnings if "Substituted" in w]
-        self.assertEqual(len(sub_warnings), 1)
-        # FINDING: After the first substitution, the 2nd and 3rd must-rides get
-        # "closed or not found" warning but NO substitution. User is left wondering
-        # what happened. No suggestion to try small-tier rides instead.
+        # First substitution should be big-tier (Haunted Mansion)
+        big_sub = [w for w in warnings if "Substituted:" in w and "small-tier" not in w]
+        self.assertEqual(len(big_sub), 1)
+        self.assertIn("Haunted Mansion", big_sub[0])
+        # Second substitution should fall back to small-tier (Jungle Cruise)
+        small_sub = [w for w in warnings if "small-tier" in w]
+        self.assertEqual(len(small_sub), 1)
+        self.assertIn("Jungle Cruise", small_sub[0])
+
+
+class TestValidatePlanInputs(unittest.TestCase):
+    """EC-28: Validate plan-route inputs without calling APIs."""
+
+    def test_valid_inputs(self):
+        """All inputs are valid. Should return valid=True with no issues."""
+        result = disney_cli.validate_plan_inputs(
+            "disneyland", "09:00", 8, ["Space Mountain"]
+        )
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["issues"], [])
+
+    def test_invalid_park(self):
+        """Invalid park name should be caught."""
+        result = disney_cli.validate_plan_inputs(
+            "magic-kingdom", "09:00", 8, None
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("Unknown park" in i for i in result["issues"]))
+
+    def test_invalid_time(self):
+        """Malformed time should be caught."""
+        result = disney_cli.validate_plan_inputs(
+            "disneyland", "banana", 8, None
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("Invalid arrival time" in i for i in result["issues"]))
+
+    def test_invalid_duration(self):
+        """Zero duration should be caught."""
+        result = disney_cli.validate_plan_inputs(
+            "disneyland", "09:00", 0, None
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("Invalid duration" in i for i in result["issues"]))
+
+    def test_unknown_must_ride(self):
+        """Must-ride not in static data should be flagged."""
+        result = disney_cli.validate_plan_inputs(
+            "disneyland", "09:00", 8, ["Nonexistent Ride 2026"]
+        )
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("not found" in i for i in result["issues"]))
+
+    def test_multiple_issues(self):
+        """Multiple invalid inputs should all be reported."""
+        result = disney_cli.validate_plan_inputs(
+            "bad-park", "invalid", -5, ["Nonexistent"]
+        )
+        self.assertFalse(result["valid"])
+        self.assertGreaterEqual(len(result["issues"]), 3)
 
 
 # ---------------------------------------------------------------------------
