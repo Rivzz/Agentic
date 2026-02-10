@@ -1,4 +1,4 @@
-  {
+{
     "hooks": {
       "UserPromptSubmit": [
         {
@@ -6,7 +6,22 @@
             "hooks": [
                 {
                     "type": "command",
-                    "command": "python3 .claude/hooks/user_prompt_submit.py"
+                    "command": "python .claude/hooks/user_prompt_submit.py"
+                },
+                {
+                    "type": "command",
+                    "command": "python .claude/hooks/review_context.py"
+                }
+            ]
+        }
+      ],
+      "Stop": [
+        {
+            "matcher": "",
+            "hooks": [
+                {
+                    "type": "command",
+                    "command": "python .claude/hooks/enforce_updates.py"
                 }
             ]
         }

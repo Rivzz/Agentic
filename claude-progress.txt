@@ -4,41 +4,31 @@ Last updated: 2026-02-06
 ### Current State
 Project has a working CLI with ASCII Mickey ears header, crowd level
 calculation, optimal ride route planner, and non-ride attraction filtering.
-Five tasks completed.
+Five tasks completed. Hook system enforces file updates.
 
 ### What Was Done This Session
-- Implemented non-ride attraction filter (Task 5) for the route planner.
-- Removed from PARK_RIDES static dictionary:
-  - King Arthur Carrousel (carousel)
-  - Mark Twain Riverboat (scenic experience)
-  - Storybook Land Canal Boats (scenic experience)
-- Added to PARK_RIDES static dictionary:
-  - Star Tours - The Adventures Continue (was missing, legitimate ride)
-  - Mickey & Minnie's Runaway Railway (was missing, legitimate ride)
-- Added EXCLUDED_ATTRACTIONS set (33 entries) covering:
-  - Carousels (King Arthur Carrousel, Jessie's Critter Carousel)
-  - Shows (Enchanted Tiki Room, Lincoln, PhilharMagic, Turtle Talk, etc.)
-  - Walkthroughs (Sleeping Beauty Castle, Treehouse, Pirate's Lair, etc.)
-  - Character meets (Royal Hall princesses, Mickey's House, Minnie's House)
-  - Transportation (Railroad, Monorail, Main Street Vehicles)
-  - Shooting galleries (Frontierland Shootin' Exposition)
-  - Playgrounds (Donald's Duck Pond, Goofy's How-to-Play Yard)
-  - Scenic experiences (Sailing Ship Columbia, Explorer Canoes)
-  - Tours/workshops (Bakery Tour, Sorcerer's Workshop, Animation Academy)
-  - Games (Games of Pixar Pier)
-- Added _EXCLUDED_SUFFIXES to filter "Single Rider" duplicate entries
-- Added filter logic in fetch_live_ride_data() to skip excluded attractions
-- Mirrored all changes to .claude/scripts/init.sh
-- Validated: syntax (CLI + init.sh), help output, 10 unit tests (all pass)
+- Created enforce_updates.py Stop hook that blocks Claude from finishing
+  until claude-progress.txt is updated (tasks.json update is advisory).
+- Modified review_context.py to write a .last_prompt_time marker file
+  at the start of each turn and reset the block counter.
+- Updated settings.json to register the new Stop hook.
+- Hook mechanism:
+  1. UserPromptSubmit → review_context.py writes timestamp marker
+  2. Claude does work
+  3. Stop → enforce_updates.py compares file mtimes against marker
+  4. If claude-progress.txt mtime < marker → blocks with reason message
+  5. Safety: max 2 blocks per turn to prevent infinite loops
+- Validated: syntax on both hooks, valid JSON in settings.json
 
-### Previous Session
-- Implemented optimal ride route planner (Task 4).
-- Added static park data for both Disneyland and DCA:
-  - PARK_ZONES: walking time matrices between all park zones (36 DL + 28 DCA pairs)
-  - PARK_RIDES: 27 Disneyland + 17 DCA rides with zone, duration, tier metadata
-  - PARK_ENTRANCE: starting zone for each park
-- Added 11 new functions to src/disney_cli.py for route planning
-- Validated: syntax, help output, 180 unit tests (all pass)
+### Previous Sessions
+- Session 5: Implemented non-ride attraction filter (Task 5)
+  - Removed carousels/scenic from PARK_RIDES, added EXCLUDED_ATTRACTIONS (33)
+  - Added Star Tours and Mickey & Minnie's Runaway Railway
+  - Validated: syntax, help, 10 unit tests pass
+- Session 4: Implemented optimal ride route planner (Task 4)
+  - Added PARK_ZONES, PARK_RIDES, PARK_ENTRANCE static data
+  - Added 11 route planning functions
+  - Validated: syntax, help, 180 unit tests pass
 
 ### Project Structure
   .claude/scripts/init.sh      - Initialization script (generates CLI)
