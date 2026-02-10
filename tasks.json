@@ -348,7 +348,7 @@
       "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes (no regressions)",
       "Validate: Run the CLI in help mode to confirm no crashes"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "functional",
