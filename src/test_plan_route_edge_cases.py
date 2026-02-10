@@ -1348,6 +1348,257 @@ class TestDCAValidateInputs(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# Schedule date filter tests
+# ---------------------------------------------------------------------------
+class TestParseDateInputExplicit(unittest.TestCase):
+    """SD-01: parse_date_input() with explicit date formats."""
+
+    def test_mm_dd_yy(self):
+        """User enters '02/10/26' which should parse to 2026-02-10."""
+        result, error = disney_cli.parse_date_input("02/10/26")
+        self.assertIsNone(error)
+        self.assertEqual(result, "2026-02-10")
+
+    def test_mm_dd_yyyy(self):
+        """User enters '12/25/2026' which should parse to 2026-12-25."""
+        result, error = disney_cli.parse_date_input("12/25/2026")
+        self.assertIsNone(error)
+        self.assertEqual(result, "2026-12-25")
+
+    def test_mm_dd_yy_with_whitespace(self):
+        """User enters '  02/10/26  ' with extra whitespace."""
+        result, error = disney_cli.parse_date_input("  02/10/26  ")
+        self.assertIsNone(error)
+        self.assertEqual(result, "2026-02-10")
+
+
+class TestParseDateInputKeywords(unittest.TestCase):
+    """SD-02: parse_date_input() with natural language keywords."""
+
+    def test_today(self):
+        """User enters 'today', should return current date."""
+        result, error = disney_cli.parse_date_input("today")
+        self.assertIsNone(error)
+        expected = datetime.now().strftime("%Y-%m-%d")
+        self.assertEqual(result, expected)
+
+    def test_today_uppercase(self):
+        """User enters 'TODAY' in uppercase, should be case-insensitive."""
+        result, error = disney_cli.parse_date_input("TODAY")
+        self.assertIsNone(error)
+        expected = datetime.now().strftime("%Y-%m-%d")
+        self.assertEqual(result, expected)
+
+    def test_tomorrow(self):
+        """User enters 'tomorrow', should return next day."""
+        result, error = disney_cli.parse_date_input("tomorrow")
+        self.assertIsNone(error)
+        expected = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+        self.assertEqual(result, expected)
+
+    def test_yesterday(self):
+        """User enters 'yesterday', should return previous day."""
+        result, error = disney_cli.parse_date_input("yesterday")
+        self.assertIsNone(error)
+        expected = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+        self.assertEqual(result, expected)
+
+    def test_empty_string(self):
+        """No date input (empty string) should default to today."""
+        result, error = disney_cli.parse_date_input("")
+        self.assertIsNone(error)
+        expected = datetime.now().strftime("%Y-%m-%d")
+        self.assertEqual(result, expected)
+
+    def test_none_input(self):
+        """None input should default to today."""
+        result, error = disney_cli.parse_date_input(None)
+        self.assertIsNone(error)
+        expected = datetime.now().strftime("%Y-%m-%d")
+        self.assertEqual(result, expected)
+
+
+class TestParseDateInputDayNames(unittest.TestCase):
+    """SD-03: parse_date_input() with day name inputs."""
+
+    def test_day_name_thursday(self):
+        """User enters 'Thursday'. Should return the next Thursday from today.
+        We mock datetime.now() to a known date to make this deterministic."""
+        # Use a fixed reference: 2026-02-09 is a Monday
+        with patch("disney_cli.datetime") as mock_dt:
+            mock_dt.now.return_value = datetime(2026, 2, 9)  # Monday
+            mock_dt.strptime = datetime.strptime
+            mock_dt.side_effect = lambda *a, **kw: datetime(*a, **kw)
+            result, error = disney_cli.parse_date_input("Thursday")
+
+        self.assertIsNone(error)
+        self.assertEqual(result, "2026-02-12")  # Thursday is 3 days ahead
+
+    def test_day_name_same_day(self):
+        """If today is Monday and user enters 'Monday', should return today."""
+        with patch("disney_cli.datetime") as mock_dt:
+            mock_dt.now.return_value = datetime(2026, 2, 9)  # Monday
+            mock_dt.strptime = datetime.strptime
+            mock_dt.side_effect = lambda *a, **kw: datetime(*a, **kw)
+            result, error = disney_cli.parse_date_input("Monday")
+
+        self.assertIsNone(error)
+        self.assertEqual(result, "2026-02-09")  # Same day = today
+
+    def test_day_name_case_insensitive(self):
+        """Day names should be case-insensitive ('FRIDAY', 'friday', 'Friday')."""
+        with patch("disney_cli.datetime") as mock_dt:
+            mock_dt.now.return_value = datetime(2026, 2, 9)  # Monday
+            mock_dt.strptime = datetime.strptime
+            mock_dt.side_effect = lambda *a, **kw: datetime(*a, **kw)
+            result, error = disney_cli.parse_date_input("FRIDAY")
+
+        self.assertIsNone(error)
+        self.assertEqual(result, "2026-02-13")  # Friday is 4 days ahead
+
+    def test_day_name_sunday(self):
+        """From Monday, 'Sunday' should return the coming Sunday (6 days ahead)."""
+        with patch("disney_cli.datetime") as mock_dt:
+            mock_dt.now.return_value = datetime(2026, 2, 9)  # Monday
+            mock_dt.strptime = datetime.strptime
+            mock_dt.side_effect = lambda *a, **kw: datetime(*a, **kw)
+            result, error = disney_cli.parse_date_input("Sunday")
+
+        self.assertIsNone(error)
+        self.assertEqual(result, "2026-02-15")  # Sunday is 6 days ahead
+
+
+class TestParseDateInputInvalid(unittest.TestCase):
+    """SD-04: parse_date_input() with invalid inputs."""
+
+    def test_garbage_string(self):
+        """User enters 'asdfgh' which is not a valid date."""
+        result, error = disney_cli.parse_date_input("asdfgh")
+        self.assertIsNone(result)
+        self.assertIn("Could not parse date", error)
+        self.assertIn("asdfgh", error)
+
+    def test_partial_day_name(self):
+        """User enters 'Thu' (partial day name). Should not match."""
+        result, error = disney_cli.parse_date_input("Thu")
+        self.assertIsNone(result)
+        self.assertIn("Could not parse date", error)
+
+    def test_invalid_date_format(self):
+        """User enters '2026-02-10' in ISO format, which is not accepted."""
+        result, error = disney_cli.parse_date_input("2026-02-10")
+        self.assertIsNone(result)
+        self.assertIn("Could not parse date", error)
+
+    def test_invalid_month(self):
+        """User enters '13/01/26' with month 13."""
+        result, error = disney_cli.parse_date_input("13/01/26")
+        self.assertIsNone(result)
+        self.assertIn("Could not parse date", error)
+
+
+class TestFilterScheduleByDate(unittest.TestCase):
+    """SD-05: filter_schedule_by_date correctly narrows multi-day API response."""
+
+    def test_filters_to_target_date(self):
+        """Given a schedule with multiple dates, only the target date entries
+        should be returned."""
+        schedule_data = {
+            "schedule": [
+                {"date": "2026-02-09", "type": "OPERATING",
+                 "openingTime": "2026-02-09T16:00:00Z",
+                 "closingTime": "2026-02-10T05:00:00Z"},
+                {"date": "2026-02-10", "type": "OPERATING",
+                 "openingTime": "2026-02-10T16:00:00Z",
+                 "closingTime": "2026-02-11T05:00:00Z"},
+                {"date": "2026-02-10", "type": "EXTRA_HOURS",
+                 "openingTime": "2026-02-11T05:00:00Z",
+                 "closingTime": "2026-02-11T07:00:00Z"},
+                {"date": "2026-02-11", "type": "OPERATING",
+                 "openingTime": "2026-02-11T16:00:00Z",
+                 "closingTime": "2026-02-12T05:00:00Z"},
+            ]
+        }
+        entries = disney_cli.filter_schedule_by_date(schedule_data, "2026-02-10")
+        self.assertEqual(len(entries), 2)
+        self.assertTrue(all(e["date"] == "2026-02-10" for e in entries))
+
+    def test_no_matching_date(self):
+        """When target date has no entries, should return empty list."""
+        schedule_data = {
+            "schedule": [
+                {"date": "2026-02-09", "type": "OPERATING",
+                 "openingTime": "2026-02-09T16:00:00Z",
+                 "closingTime": "2026-02-10T05:00:00Z"},
+            ]
+        }
+        entries = disney_cli.filter_schedule_by_date(schedule_data, "2099-12-31")
+        self.assertEqual(len(entries), 0)
+
+    def test_empty_schedule(self):
+        """Empty schedule should return empty list."""
+        schedule_data = {"schedule": []}
+        entries = disney_cli.filter_schedule_by_date(schedule_data, "2026-02-10")
+        self.assertEqual(len(entries), 0)
+
+
+class TestFormatScheduleForDate(unittest.TestCase):
+    """SD-06: format_schedule_for_date output formatting."""
+
+    def test_normal_operating_day(self):
+        """Format output for a normal operating day should show park name,
+        date, and open/close times."""
+        entries = [
+            {"date": "2026-02-10", "type": "OPERATING",
+             "openingTime": "2026-02-10T16:00:00Z",
+             "closingTime": "2026-02-11T05:00:00Z"},
+        ]
+        output = disney_cli.format_schedule_for_date("disneyland", "2026-02-10", entries)
+        self.assertIn("Disneyland Park", output)
+        self.assertIn("2026-02-10", output)
+        self.assertIn("Open:", output)
+        self.assertIn("Close:", output)
+
+    def test_closed_day(self):
+        """When no OPERATING entries exist, should indicate park is closed."""
+        entries = [
+            {"date": "2026-02-10", "type": "EXTRA_HOURS",
+             "openingTime": "2026-02-10T16:00:00Z",
+             "closingTime": "2026-02-10T18:00:00Z"},
+        ]
+        output = disney_cli.format_schedule_for_date("disneyland", "2026-02-10", entries)
+        self.assertIn("CLOSED", output)
+
+    def test_no_entries(self):
+        """When no entries at all, should show no schedule data message."""
+        output = disney_cli.format_schedule_for_date("disneyland", "2099-12-31", [])
+        self.assertIn("No schedule data available", output)
+
+    def test_extra_hours_shown(self):
+        """Extra hours entries should be displayed with their type label."""
+        entries = [
+            {"date": "2026-02-10", "type": "OPERATING",
+             "openingTime": "2026-02-10T16:00:00Z",
+             "closingTime": "2026-02-11T05:00:00Z"},
+            {"date": "2026-02-10", "type": "EXTRA_HOURS",
+             "openingTime": "2026-02-11T05:00:00Z",
+             "closingTime": "2026-02-11T07:00:00Z"},
+        ]
+        output = disney_cli.format_schedule_for_date("disneyland", "2026-02-10", entries)
+        self.assertIn("Extra Hours", output)
+
+    def test_dca_park_name(self):
+        """DCA should show correct park name."""
+        entries = [
+            {"date": "2026-02-10", "type": "OPERATING",
+             "openingTime": "2026-02-10T16:00:00Z",
+             "closingTime": "2026-02-11T05:00:00Z"},
+        ]
+        output = disney_cli.format_schedule_for_date("dca", "2026-02-10", entries)
+        self.assertIn("Disney California Adventure", output)
+
+
+# ---------------------------------------------------------------------------
 # Summary of findings (printed when running directly)
 # ---------------------------------------------------------------------------
 FINDINGS_SUMMARY = """
