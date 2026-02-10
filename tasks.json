@@ -113,5 +113,127 @@
       "Validate: Each edge case has a clear docstring explaining the user scenario it represents"
     ],
     "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "Validate duration > 0 - Return a clear error when plan-route receives zero or negative hours instead of silently producing an empty itinerary with no explanation.",
+    "steps": [
+      "Add validation at the top of plan_route() that checks duration_hours > 0",
+      "Return an error dict with a descriptive message for zero or negative duration",
+      "Update the existing edge-case tests (EC-01, EC-02) to assert the new error behavior",
+      "Mirror changes into init.sh embedded Python source",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "Validate time format - Return a clear error when plan-route receives a malformed arrival time string instead of silently falling back to datetime.now().",
+    "steps": [
+      "Add validation in plan_route() that rejects arrival times not matching HH:MM 24-hour format",
+      "Return an error dict with a descriptive message listing the expected format",
+      "Update edge-case tests (EC-05) to assert the new error behavior for garbage, 12-hour, and out-of-range times",
+      "Mirror changes into init.sh embedded Python source",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "Validate park name - Return a clear error when plan-route receives an invalid park name instead of crashing with an unhandled KeyError.",
+    "steps": [
+      "Add validation at the top of plan_route() that checks park is in QUEUE_TIMES_IDS",
+      "Return an error dict listing valid park names when validation fails",
+      "Update edge-case test (EC-17) to assert an error dict instead of KeyError",
+      "Mirror changes into init.sh embedded Python source",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "Strip empty must-rides - Filter out empty and whitespace-only entries from the must-rides list before processing to prevent false matches.",
+    "steps": [
+      "Add must-rides sanitization at the top of plan_route() that strips and removes empty entries",
+      "Convert the must-rides list to None if all entries were empty after stripping",
+      "Update edge-case tests (EC-06) to assert that empty/whitespace must-rides are silently stripped",
+      "Mirror changes into init.sh embedded Python source",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "Deduplicate must-rides - Detect and remove duplicate entries in the must-ride list with a warning instead of generating false 'closed or not found' messages.",
+    "steps": [
+      "Add deduplication logic in plan_route() before calling select_rides() that removes duplicates preserving order",
+      "Add a warning message for each duplicate removed so the user knows",
+      "Update edge-case test (EC-07) to assert no false 'closed or not found' warning for duplicates",
+      "Mirror changes into init.sh embedded Python source",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "Disambiguate partial matches - When a must-ride name partially matches multiple rides, add a warning listing all candidates instead of silently picking the first match.",
+    "steps": [
+      "Modify select_rides() partial-match logic to collect all substring matches",
+      "When multiple matches exist, pick the first but add a warning listing all candidates",
+      "Update edge-case test (EC-15) to assert the disambiguation warning is present",
+      "Mirror changes into init.sh embedded Python source",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "Try small-tier substitution - When substitution for a closed must-ride exhausts big-tier rides, fall back to small-tier rides instead of silently giving up.",
+    "steps": [
+      "Modify the substitution logic in select_rides() to try small-tier rides after big-tier pool is exhausted",
+      "Add a distinct warning message indicating a small-tier substitution was made",
+      "Update edge-case test (EC-27) to assert small-tier substitution occurs",
+      "Mirror changes into init.sh embedded Python source",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "Explain empty routes - When plan-route produces zero stops, add a diagnostic message explaining why (duration too short, all rides exceed time budget, etc.).",
+    "steps": [
+      "Add logic after calculate_route() returns empty to diagnose the cause",
+      "Generate a specific warning message based on the cause (too short, all waits too long, etc.)",
+      "Update edge-case tests (EC-01 after validation, EC-13, EC-20) to verify explanatory messages",
+      "Mirror changes into init.sh embedded Python source",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "Fix truncation - Prevent format_itinerary() from cutting off must-ride star and substitution info when ride names are long by showing tags on a separate line or using a legend.",
+    "steps": [
+      "Modify format_itinerary() to place must-ride and substitution tags after truncation so they are always visible",
+      "Ensure the table alignment is preserved with the new tag placement",
+      "Update edge-case test (EC-21) to verify tags are visible even for long ride names",
+      "Mirror changes into init.sh embedded Python source",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+    ],
+    "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "Add --validate flag - Add a --validate flag to plan-route that checks all inputs (park, time, duration, must-rides) and reports issues without calling any APIs.",
+    "steps": [
+      "Add --validate flag parsing in the CLI argument handler for plan-route",
+      "Add --validate prompt in interactive mode for plan-route",
+      "Implement validate_plan_inputs() function that checks park, time format, duration, and must-ride names against static data",
+      "Return a validation report dict with issues found and suggestions",
+      "Add unit tests for the validate function covering valid and invalid inputs",
+      "Mirror changes into init.sh embedded Python source",
+      "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes"
+    ],
+    "passes": true
   }
 ]

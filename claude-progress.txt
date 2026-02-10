@@ -3,40 +3,53 @@ Last updated: 2026-02-09
 
 ### Current State
 Project has a working CLI with ASCII Mickey ears header, crowd level
-calculation, optimal ride route planner, and non-ride attraction filtering.
-Six tasks completed. Task 6 added edge-case analysis for plan-route.
-Test suite: 31 unit tests covering 27 edge-case scenarios, all passing.
+calculation, optimal ride route planner, non-ride attraction filtering,
+edge-case test suite, and all 10 plan-route improvement recommendations
+implemented. 16 tasks completed (6 original + 10 new). Test suite: 37
+unit tests covering 28 edge-case scenarios + 6 validate tests, all passing.
 
 ### What Was Done This Session
-- Fixed truncation bug in .claude/hooks/review_context.py
-  - Problem: tasks.json content exceeded 10,000 chars, causing Claude Code
-    to truncate hook output. CLAUDE.md section was completely lost.
-  - Fix: Added per-file character limits (3,000 chars each) to CONTEXT_FILES.
-    read_file_safe() now accepts a max_chars parameter and appends a
-    "[truncated to fit hook output limit]" marker when exceeded.
-  - All three context files (claude-progress.txt, tasks.json, CLAUDE.md)
-    now reliably appear in the hook output.
+- Added all 10 plan-route improvement tasks from edge-case analysis to tasks.json
+- Implemented all 10 improvements in src/disney_cli.py, mirrored to init.sh:
+  1. Validate duration > 0: Returns error for zero/negative hours
+  2. Validate time format: Returns error for malformed arrival time (not HH:MM)
+  3. Validate park name: Returns error for unknown park with valid parks list
+  4. Strip empty must-rides: Removes empty/whitespace entries before processing
+  5. Deduplicate must-rides: Removes duplicates with warning, no false errors
+  6. Disambiguate partial matches: Warns when multiple rides match, lists all
+  7. Small-tier substitution: Falls back to small-tier when big-tier exhausted
+  8. Explain empty routes: Diagnostic warning with shortest ride time needed
+  9. Fix truncation: Base name truncated first, tags always visible
+  10. Add --validate flag: Offline input validation without API calls
+- Updated 8 existing edge-case tests to assert new behavior
+- Added 6 new unit tests for validate_plan_inputs()
+- Test suite grew from 31 to 37 tests, all passing
 
-### Previous Sessions
-- Session 7: Edge-case analysis for plan-route (Task 6, 31 tests)
-- Session 6: Created hooks (enforce_updates.py Stop hook, review_context.py)
-- Session 5: Implemented non-ride attraction filter (Task 5)
-- Session 4: Implemented optimal ride route planner (Task 4)
+### Previous Session
+- Fixed truncation bug in .claude/hooks/review_context.py
+  - Per-file character limits (3,000 chars each) for hook output
 
 ### Project Structure
   .claude/scripts/init.sh      - Initialization script (generates CLI)
   .claude/skills/              - Skill definitions (disney-data, claude-progress)
-  .claude/hooks/               - Safety hook (user_prompt_submit.py)
-  src/disney_cli.py            - Main CLI executable (~930 lines)
-  src/test_plan_route_edge_cases.py - Edge-case test suite (31 tests)
+  .claude/hooks/               - Safety hooks
+  src/disney_cli.py            - Main CLI executable (~1050 lines)
+  src/test_plan_route_edge_cases.py - Edge-case test suite (37 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
-  tasks.json                   - Task tracker
+  tasks.json                   - Task tracker (16 tasks, all functional)
   claude-progress.txt          - This file
 
 ### Tasks Reference (tasks.json)
-4. [functional] Optimal ride route planner - PASSES
-5. [functional] Filter non-ride attractions from plan-route - PASSES
-6. [functional] Edge-case analysis for plan-route - PASSES (31/31 tests)
+7.  [functional] Validate duration > 0 - PASSES
+8.  [functional] Validate time format - PASSES
+9.  [functional] Validate park name - PASSES
+10. [functional] Strip empty must-rides - PASSES
+11. [functional] Deduplicate must-rides - PASSES
+12. [functional] Disambiguate partial matches - PASSES
+13. [functional] Try small-tier substitution - PASSES
+14. [functional] Explain empty routes - PASSES
+15. [functional] Fix truncation - PASSES
+16. [functional] Add --validate flag - PASSES
 
 ### Key Technical Notes
 - APIs: no auth, ~5 min update frequency.
@@ -45,7 +58,6 @@ Test suite: 31 unit tests covering 27 edge-case scenarios, all passing.
   must-rides get 0.3x score multiplier for strong preference.
 - Zone-based walking times (not per-ride matrix) for maintainability.
 - Unknown rides from API get defaults: 3 min duration, "small" tier, "unknown" zone.
-- Edge-case test file documents 10 concrete improvement recommendations:
-  validate duration>0, validate time format, validate park name, strip empty
-  must-rides, deduplicate must-rides, disambiguate partial matches, try
-  small-tier substitution, explain empty routes, fix truncation, add --validate flag.
+- All 10 edge-case improvement recommendations now implemented.
+- validate_plan_inputs() checks park, time, duration, must-rides offline.
+- No remaining planned tasks in tasks.json.

@@ -26,6 +26,7 @@ Plan-route flags:
   --arrive HH:MM          Arrival time (default: 09:00)
   --hours N               Hours at the park (default: 8)
   --must-rides "R1,R2"    Comma-separated must-ride list (optional)
+  --validate              Check inputs without calling APIs
 
 Parks: disneyland | dl | dca
 """
@@ -469,22 +470,42 @@ def select_rides(open_rides, must_rides=None):
                     found = r
                     break
             if not found:
+                partial_matches = []
                 for r in open_rides:
                     if mr.lower().strip() in r["name"].lower() or r["name"].lower() in mr.lower().strip():
-                        found = r
-                        break
+                        partial_matches.append(r)
+                if partial_matches:
+                    found = partial_matches[0]
+                    if len(partial_matches) > 1:
+                        names = ", ".join(r["name"] for r in partial_matches)
+                        warnings.append(
+                            f"'{mr}' matched multiple rides: {names}. "
+                            f"Using '{found['name']}'. Be more specific to avoid ambiguity."
+                        )
             if found:
                 if found not in selected:
                     found["must_ride"] = True
                     selected.append(found)
             else:
                 warnings.append(f"'{mr}' is closed or not found")
+                sub_found = False
+                # Try big-tier substitution first
                 for r in open_rides:
                     if r["tier"] == "big" and r not in selected:
                         r["substituted_for"] = mr
                         selected.append(r)
                         warnings.append(f"  -> Substituted: {r['name']}")
+                        sub_found = True
                         break
+                # Fall back to small-tier if no big-tier available
+                if not sub_found:
+                    for r in open_rides:
+                        if r["tier"] == "small" and r not in selected:
+                            r["substituted_for"] = mr
+                            selected.append(r)
+                            warnings.append(f"  -> Substituted (small-tier): {r['name']}")
+                            sub_found = True
+                            break
         remaining = [r for r in open_rides if r not in selected]
         remaining.sort(key=lambda r: (0 if r["tier"] == "big" else 1, r["wait_time"]))
         selected.extend(remaining)
@@ -602,7 +623,14 @@ def format_itinerary(itinerary, crowd=None):
     for s in itinerary["stops"]:
         tag = " *" if s.get("is_must_ride") else ""
         sub = f" (sub for {s['substituted_for']})" if s.get("substituted_for") else ""
-        name = f"{s['name']}{tag}{sub}"
+        suffix = f"{tag}{sub}"
+        base_name = s["name"]
+        max_base = 40 - len(suffix)
+        if max_base < 10:
+            max_base = 10
+        if len(base_name) > max_base:
+            base_name = base_name[:max_base - 3] + "..."
+        name = f"{base_name}{suffix}"
         if len(name) > 40:
             name = name[:37] + "..."
         lines.append(
@@ -621,6 +649,72 @@ def format_itinerary(itinerary, crowd=None):
     if any(s.get("is_must_ride") for s in itinerary["stops"]):
         lines.append("  * = must-ride")
     return "\n".join(lines)
+
+def validate_plan_inputs(park="disneyland", arrive_time="09:00", duration_hours=8, must_rides=None):
+    """Validate plan-route inputs without calling any APIs.
+
+    Returns a dict with 'valid' (bool), 'issues' (list of problem strings),
+    and 'suggestions' (list of fix suggestions).
+    """
+    issues = []
+    suggestions = []
+
+    # Validate park
+    if park.lower() not in QUEUE_TIMES_IDS:
+        valid_parks = ", ".join(sorted(set(QUEUE_TIMES_IDS.keys())))
+        issues.append(f"Unknown park: '{park}'")
+        suggestions.append(f"Valid parks: {valid_parks}")
+
+    # Validate duration
+    try:
+        dur = float(duration_hours)
+        if dur <= 0:
+            issues.append(f"Invalid duration: {duration_hours}h (must be > 0)")
+            suggestions.append("Example: --hours 4")
+    except (ValueError, TypeError):
+        issues.append(f"Duration is not a number: '{duration_hours}'")
+        suggestions.append("Use a numeric value, e.g., --hours 8")
+
+    # Validate arrival time
+    try:
+        today = datetime.now().strftime("%Y-%m-%d")
+        datetime.strptime(f"{today} {arrive_time}", "%Y-%m-%d %H:%M")
+    except ValueError:
+        issues.append(f"Invalid arrival time: '{arrive_time}'")
+        suggestions.append("Use HH:MM 24-hour format (e.g., 09:00, 14:30, 21:00)")
+
+    # Validate must-rides against static data
+    if must_rides:
+        park_key = "disneyland" if park.lower() in ("disneyland", "dl") else park.lower()
+        rides_meta = PARK_RIDES.get(park_key, {})
+        for mr in must_rides:
+            mr_stripped = mr.strip()
+            if not mr_stripped:
+                continue
+            matched = _match_ride_name(mr_stripped, rides_meta)
+            if not matched:
+                issues.append(f"Must-ride '{mr_stripped}' not found in {park_key} static data")
+                close_matches = []
+                mr_lower = mr_stripped.lower()
+                for known in rides_meta:
+                    if mr_lower in known.lower() or known.lower() in mr_lower:
+                        close_matches.append(known)
+                if close_matches:
+                    suggestions.append(f"  Did you mean: {', '.join(close_matches)}?")
+                else:
+                    suggestions.append(f"  Ride may exist but is not in our database (will use defaults)")
+
+    return {
+        "valid": len(issues) == 0,
+        "issues": issues,
+        "suggestions": suggestions,
+        "inputs_checked": {
+            "park": park,
+            "arrive_time": arrive_time,
+            "duration_hours": duration_hours,
+            "must_rides": must_rides or [],
+        },
+    }
 
 def _get_park_closing(park):
     """Fetch today's park closing time as a naive local datetime, or None."""
@@ -645,12 +739,59 @@ def plan_route(park="disneyland", arrive_time="09:00", duration_hours=8, must_ri
     """Orchestrate route planning: fetch data, select rides, optimize, build itinerary."""
     timestamp = datetime.now().isoformat()
 
-    # Parse arrival time
+    # Validate park name
+    if park.lower() not in QUEUE_TIMES_IDS:
+        valid_parks = ", ".join(sorted(set(QUEUE_TIMES_IDS.keys())))
+        return {
+            "error": (
+                f"Unknown park: '{park}'. "
+                f"Valid parks: {valid_parks}"
+            ),
+            "timestamp": timestamp,
+        }
+
+    # Validate duration > 0
+    if duration_hours <= 0:
+        return {
+            "error": (
+                f"Invalid visit duration: {duration_hours}h. "
+                "Duration must be greater than 0. Example: --hours 4"
+            ),
+            "timestamp": timestamp,
+        }
+
+    # Validate and parse arrival time (must be HH:MM 24-hour format)
     try:
         today = datetime.now().strftime("%Y-%m-%d")
         arrive_dt = datetime.strptime(f"{today} {arrive_time}", "%Y-%m-%d %H:%M")
     except ValueError:
-        arrive_dt = datetime.now()
+        return {
+            "error": (
+                f"Invalid arrival time: '{arrive_time}'. "
+                "Use HH:MM 24-hour format (e.g., 09:00, 14:30, 21:00)."
+            ),
+            "timestamp": timestamp,
+        }
+
+    # Sanitize must-rides: strip whitespace, remove empty entries
+    dedup_warnings = []
+    if must_rides:
+        must_rides = [r.strip() for r in must_rides if r and r.strip()]
+        if not must_rides:
+            must_rides = None
+
+    # Deduplicate must-rides (case-insensitive), warn about duplicates
+    if must_rides:
+        seen = set()
+        unique = []
+        for mr in must_rides:
+            key = mr.lower()
+            if key in seen:
+                dedup_warnings.append(f"Duplicate must-ride '{mr}' removed from list.")
+            else:
+                seen.add(key)
+                unique.append(mr)
+        must_rides = unique if unique else None
 
     # Edge case 1: Cap visit duration at park closing time
     effective_hours = duration_hours
@@ -684,6 +825,24 @@ def plan_route(park="disneyland", arrive_time="09:00", duration_hours=8, must_ri
     route = calculate_route(candidates, park, arrive_time, effective_hours)
     itinerary = build_itinerary(route, park, arrive_time, effective_hours)
 
+    # Diagnose empty routes
+    if not route and candidates:
+        park_key = "disneyland" if park in ("disneyland", "dl") else park
+        entrance = PARK_ENTRANCE.get(park, PARK_ENTRANCE.get(park_key, "main_street"))
+        avail_mins = effective_hours * 60
+        shortest = None
+        for c in candidates:
+            walk = _zone_walk_time(park_key, entrance, c["zone"])
+            total = walk + c["wait_time"] + c["duration"]
+            if shortest is None or total < shortest:
+                shortest = total
+        if shortest is not None:
+            warnings.append(
+                f"No rides fit in {effective_hours:.1f}h ({avail_mins:.0f}m). "
+                f"Shortest ride needs ~{shortest}m (walk+wait+ride). "
+                "Try a longer visit or check back when wait times drop."
+            )
+
     # Edge case 2: Warn about must-rides that couldn't fit in the time window
     if must_rides:
         routed_names_lower = {s["name"].lower() for s in route}
@@ -703,8 +862,8 @@ def plan_route(park="disneyland", arrive_time="09:00", duration_hours=8, must_ri
                     f"~{total_needed}m total) could not fit in the remaining time."
                 )
 
-    # Merge park-hours warnings first, then ride-selection warnings
-    all_warnings = park_hours_warnings + warnings
+    # Merge all warnings: dedup first, park-hours, then ride-selection
+    all_warnings = dedup_warnings + park_hours_warnings + warnings
 
     try:
         crowd = fetch_crowd_level(park)
@@ -813,6 +972,21 @@ def interactive_menu():
             hours_str = input("  Hours at park [8]: ").strip() or "8"
             must_str = input("  Must-ride list (comma-separated, or Enter to skip): ").strip()
             must_list = [r.strip() for r in must_str.split(",") if r.strip()] if must_str else None
+            validate_only = input("  Validate only? (y/N): ").strip().lower() == "y"
+            if validate_only:
+                try:
+                    vresult = validate_plan_inputs(park, arrive, float(hours_str), must_list)
+                    if vresult["valid"]:
+                        print("  All inputs valid.")
+                    else:
+                        print("  Validation issues:")
+                        for issue in vresult["issues"]:
+                            print(f"    - {issue}")
+                        for sug in vresult["suggestions"]:
+                            print(f"    {sug}")
+                except Exception as e:
+                    print(f"  Error: {e}", file=sys.stderr)
+                continue
             try:
                 result = plan_route(park, arrive, float(hours_str), must_list)
                 if "error" in result:
@@ -872,6 +1046,7 @@ def main():
         arrive = "09:00"
         hours = 8
         must_rides = None
+        validate_only = False
         i = 2
         while i < len(sys.argv):
             arg = sys.argv[i]
@@ -884,8 +1059,14 @@ def main():
             elif arg == "--must-rides" and i + 1 < len(sys.argv):
                 must_rides = [r.strip() for r in sys.argv[i + 1].split(",")]
                 i += 2
+            elif arg == "--validate":
+                validate_only = True; i += 1
             else:
                 i += 1
+        if validate_only:
+            vresult = validate_plan_inputs(park, arrive, hours, must_rides)
+            print(json.dumps(vresult, indent=2))
+            sys.exit(0 if vresult["valid"] else 1)
         try:
             result = plan_route(park, arrive, hours, must_rides)
             if "error" in result:
