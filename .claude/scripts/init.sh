@@ -40,7 +40,7 @@ Data sources (free, no auth):
 Usage:
   python disney_cli.py                  # interactive menu
   python disney_cli.py waits [park]     # fetch wait times
-  python disney_cli.py schedule [park]  # fetch park schedule
+  python disney_cli.py schedule [park] [date]  # fetch park schedule (date optional)
   python disney_cli.py live [park]      # fetch live ride/show data
   python disney_cli.py children [park]  # list all child entities
   python disney_cli.py closures [park]  # show currently closed rides
@@ -48,6 +48,11 @@ Usage:
   python disney_cli.py hours [park]     # today's park operating hours
   python disney_cli.py plan-route [flags] # optimal ride route planner
   python disney_cli.py save [park] [type] # fetch and save to data/raw/
+
+Schedule date filter:
+  No date argument defaults to today's schedule.
+  Accepts: MM/DD/YY, MM/DD/YYYY, 'today', 'tomorrow', 'yesterday',
+           or a day name ('Monday' through 'Sunday' = next occurrence).
 
 Plan-route flags:
   --park disneyland|dca   Park to plan for (default: disneyland)
@@ -352,6 +357,119 @@ def _utc_to_pacific(dt_str):
     offset_hours = -7 if _is_pacific_dst(utc_naive) else -8
     pacific = utc_naive + timedelta(hours=offset_hours)
     return pacific
+
+DAY_NAMES = {
+    "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
+    "friday": 4, "saturday": 5, "sunday": 6,
+}
+
+def parse_date_input(text):
+    """Parse a human-friendly date string into a date string (YYYY-MM-DD).
+
+    Accepts:
+      - None or empty string: returns today's date
+      - 'today': returns today's date
+      - 'tomorrow': returns tomorrow's date
+      - 'yesterday': returns yesterday's date
+      - Day names ('Monday' .. 'Sunday'): returns the next occurrence
+        of that day from today (if today is that day, returns today)
+      - Explicit dates: MM/DD/YY or MM/DD/YYYY
+
+    Returns (date_str, error). On success error is None; on failure date_str is None.
+    """
+    if not text or not text.strip():
+        return datetime.now().strftime("%Y-%m-%d"), None
+
+    cleaned = text.strip().lower()
+
+    # Keywords
+    if cleaned == "today":
+        return datetime.now().strftime("%Y-%m-%d"), None
+    if cleaned == "tomorrow":
+        return (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d"), None
+    if cleaned == "yesterday":
+        return (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d"), None
+
+    # Day names (must be full word, case-insensitive)
+    if cleaned in DAY_NAMES:
+        target_weekday = DAY_NAMES[cleaned]
+        today = datetime.now()
+        current_weekday = today.weekday()
+        days_ahead = (target_weekday - current_weekday) % 7
+        if days_ahead == 0:
+            # Same day means today
+            target_date = today
+        else:
+            target_date = today + timedelta(days=days_ahead)
+        return target_date.strftime("%Y-%m-%d"), None
+
+    # Explicit date formats: MM/DD/YY or MM/DD/YYYY
+    for fmt in ("%m/%d/%y", "%m/%d/%Y"):
+        try:
+            parsed = datetime.strptime(cleaned, fmt)
+            return parsed.strftime("%Y-%m-%d"), None
+        except ValueError:
+            continue
+
+    return None, (
+        f"Could not parse date: '{text.strip()}'. "
+        "Accepted formats: MM/DD/YY, MM/DD/YYYY, 'today', 'tomorrow', "
+        "'yesterday', or a day name (e.g., 'Thursday')."
+    )
+
+def filter_schedule_by_date(schedule_data, target_date):
+    """Filter a schedule API response to entries matching target_date (YYYY-MM-DD)."""
+    filtered = []
+    for entry in schedule_data.get("schedule", []):
+        if entry.get("date") == target_date:
+            filtered.append(entry)
+    return filtered
+
+def format_schedule_for_date(park, target_date, entries):
+    """Format filtered schedule entries for display with UTC-to-Pacific conversion."""
+    park_name = PARK_NAMES.get(park.lower(), park)
+    lines = []
+    lines.append("")
+    lines.append(f"  {park_name}")
+    lines.append(f"  Schedule for {target_date}")
+    lines.append("  " + "-" * 40)
+
+    if not entries:
+        lines.append("  No schedule data available for this date")
+        lines.append("")
+        return "\n".join(lines)
+
+    operating = [e for e in entries if e.get("type") == "OPERATING"]
+    extras = [e for e in entries if e.get("type") != "OPERATING"]
+
+    if not operating:
+        lines.append("  Park is CLOSED on this date")
+    else:
+        for op in operating:
+            open_pt = _utc_to_pacific(op.get("openingTime", ""))
+            close_pt = _utc_to_pacific(op.get("closingTime", ""))
+            open_str = open_pt.strftime("%I:%M %p") if open_pt else "N/A"
+            close_str = close_pt.strftime("%I:%M %p") if close_pt else "N/A"
+            lines.append(f"  Open:  {open_str}")
+            lines.append(f"  Close: {close_str}")
+            if open_pt and close_pt:
+                diff = (close_pt - open_pt).total_seconds() / 3600
+                if diff < 0:
+                    diff += 24
+                h = int(diff)
+                m = int((diff - h) * 60)
+                lines.append(f"  Total: {h}h {m:02d}m")
+
+    for ex in extras:
+        label = ex.get("type", "UNKNOWN").replace("_", " ").title()
+        open_pt = _utc_to_pacific(ex.get("openingTime", ""))
+        close_pt = _utc_to_pacific(ex.get("closingTime", ""))
+        open_str = open_pt.strftime("%I:%M %p") if open_pt else "N/A"
+        close_str = close_pt.strftime("%I:%M %p") if close_pt else "N/A"
+        lines.append(f"  {label}: {open_str} - {close_str}")
+
+    lines.append("")
+    return "\n".join(lines)
 
 def fetch_park_hours(park="disneyland"):
     sched = fetch_schedule(park)
@@ -1114,7 +1232,7 @@ def interactive_menu():
     print()
     print("  Commands:")
     print("    1) waits       - Current ride wait times")
-    print("    2) schedule    - Park operating schedule")
+    print("    2) schedule    - Park operating schedule (with date filter)")
     print("    3) live        - Live ride/show/restaurant status")
     print("    4) children    - List all park entities")
     print("    5) closures    - Currently closed rides")
@@ -1189,6 +1307,21 @@ def interactive_menu():
                 print(f"  Error: {e}", file=sys.stderr)
             continue
 
+        if cmd == "schedule":
+            park = input("  Park [disneyland]: ").strip() or "disneyland"
+            date_input = input("  Date [today]: ").strip() or None
+            target_date, date_error = parse_date_input(date_input)
+            if date_error:
+                print(f"  {date_error}")
+                continue
+            try:
+                sched_data = fetch_schedule(park)
+                entries = filter_schedule_by_date(sched_data, target_date)
+                print(format_schedule_for_date(park, target_date, entries))
+            except Exception as e:
+                print(f"  Error: {e}", file=sys.stderr)
+            continue
+
         if cmd == "hours":
             park = input("  Park [disneyland]: ").strip() or "disneyland"
             try:
@@ -1200,7 +1333,6 @@ def interactive_menu():
 
         funcs = {
             "waits": fetch_wait_times,
-            "schedule": fetch_schedule,
             "live": fetch_live,
             "children": fetch_children,
             "closures": fetch_closures,
@@ -1281,9 +1413,23 @@ def main():
             sys.exit(1)
         return
 
+    if command == "schedule":
+        date_arg = " ".join(sys.argv[3:]) if len(sys.argv) > 3 else None
+        target_date, date_error = parse_date_input(date_arg)
+        if date_error:
+            print(f"Error: {date_error}", file=sys.stderr)
+            sys.exit(1)
+        try:
+            sched_data = fetch_schedule(park)
+            entries = filter_schedule_by_date(sched_data, target_date)
+            print(format_schedule_for_date(park, target_date, entries))
+        except Exception as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+        return
+
     funcs = {
         "waits": fetch_wait_times,
-        "schedule": fetch_schedule,
         "live": fetch_live,
         "children": fetch_children,
         "closures": fetch_closures,
@@ -1296,7 +1442,7 @@ def main():
 
     if command not in funcs:
         print(f"Unknown command: {command}", file=sys.stderr)
-        print(f"Available: {', '.join(funcs)}, hours, plan-route, save, help", file=sys.stderr)
+        print(f"Available: {', '.join(funcs)}, schedule, hours, plan-route, save, help", file=sys.stderr)
         sys.exit(1)
 
     if park.lower() not in QUEUE_TIMES_IDS and park.lower() not in THEMEPARKS_IDS:
