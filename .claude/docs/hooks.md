@@ -28,7 +28,7 @@ Injects the contents of three project files as mandatory context on every turn:
 
 Files exceeding their limit are truncated with a `[truncated]` marker. Total hook output stays under ~10,000 chars (Claude Code's hook output limit).
 
-**Timestamp handoff:** Also writes `.claude/hooks/.last_prompt_time` (Unix epoch float) and resets `.claude/hooks/.stop_block_count` — both used by the Stop hook below.
+**Timestamp handoff:** Also writes `.claude/hooks/.last_prompt_time` (Unix epoch float) and resets `.claude/hooks/.stop_block_count` — both used by the Stop hook below. **Exception:** if the prompt contains `--q`, the marker and counter reset are skipped, which causes the Stop hook to let the response through without requiring a `claude-progress.txt` update (quick question mode).
 
 ## 3. `enforce_updates.py` — Stop Gate
 
@@ -44,11 +44,15 @@ Checks whether `claude-progress.txt` was modified after the timestamp written by
 
 ```
 User prompt
-  → review_context.py writes .last_prompt_time, resets .stop_block_count
+  → review_context.py checks for --q flag
+      → --q present: skip marker/counter, context injection still runs
+      → --q absent:  write .last_prompt_time, reset .stop_block_count
   → review_context.py injects file contents as context
   → user_prompt_submit.py checks for dangerous patterns
   → Claude works...
-  → enforce_updates.py checks if claude-progress.txt mtime > .last_prompt_time
-      → Yes: response goes through
-      → No:  block (up to 2x), then safety-valve release
+  → enforce_updates.py checks if .last_prompt_time exists
+      → Missing (--q mode): response goes through immediately
+      → Present: checks if claude-progress.txt mtime > .last_prompt_time
+          → Yes: response goes through
+          → No:  block (up to 2x), then safety-valve release
 ```

@@ -50,20 +50,26 @@ def main() -> None:
         )
 
     # Write timestamp marker for the Stop hook (enforce_updates.py)
+    # Skip if prompt contains --q (quick question, no enforcement needed)
     hooks_dir = os.path.join(project_root, ".claude", "hooks")
     os.makedirs(hooks_dir, exist_ok=True)
     marker_file = os.path.join(hooks_dir, ".last_prompt_time")
-    try:
-        with open(marker_file, "w") as f:
-            f.write(str(time.time()))
-    except OSError:
-        pass
-    # Reset the block counter for the new turn
     counter_file = os.path.join(hooks_dir, ".stop_block_count")
-    try:
-        os.remove(counter_file)
-    except OSError:
-        pass
+
+    prompt_text = payload.get("prompt", "")
+    quick_mode = "--q" in prompt_text
+
+    if not quick_mode:
+        try:
+            with open(marker_file, "w") as f:
+                f.write(str(time.time()))
+        except OSError:
+            pass
+        # Reset the block counter for the new turn
+        try:
+            os.remove(counter_file)
+        except OSError:
+            pass
 
     # Build context from each file
     sections: list[str] = []
