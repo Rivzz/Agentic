@@ -7,6 +7,10 @@ calculation, optimal ride route planner, non-ride attraction filtering,
 edge-case test suite, and all 10 plan-route improvement recommendations
 implemented. 16 tasks completed (6 original + 10 new). Test suite: 37
 unit tests covering 28 edge-case scenarios + 6 validate tests, all passing.
+calculation, optimal ride route planner, non-ride attraction filtering,
+edge-case test suite, and all 10 plan-route improvement recommendations
+implemented. 16 tasks completed (6 original + 10 new). Test suite: 37
+unit tests covering 28 edge-case scenarios + 6 validate tests, all passing.
 
 ### What Was Done This Session
 - Implemented multi-agent branch & sync rules across 3 documentation files:
@@ -25,11 +29,25 @@ unit tests covering 28 edge-case scenarios + 6 validate tests, all passing.
   .claude/hooks/               - Safety hooks
   src/disney_cli.py            - Main CLI executable (~1050 lines)
   src/test_plan_route_edge_cases.py - Edge-case test suite (37 tests)
+  .claude/hooks/               - Safety hooks
+  src/disney_cli.py            - Main CLI executable (~1050 lines)
+  src/test_plan_route_edge_cases.py - Edge-case test suite (37 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
+  tasks.json                   - Task tracker (16 tasks, all functional)
   tasks.json                   - Task tracker (16 tasks, all functional)
   claude-progress.txt          - This file
 
 ### Tasks Reference (tasks.json)
+7.  [functional] Validate duration > 0 - PASSES
+8.  [functional] Validate time format - PASSES
+9.  [functional] Validate park name - PASSES
+10. [functional] Strip empty must-rides - PASSES
+11. [functional] Deduplicate must-rides - PASSES
+12. [functional] Disambiguate partial matches - PASSES
+13. [functional] Try small-tier substitution - PASSES
+14. [functional] Explain empty routes - PASSES
+15. [functional] Fix truncation - PASSES
+16. [functional] Add --validate flag - PASSES
 7.  [functional] Validate duration > 0 - PASSES
 8.  [functional] Validate time format - PASSES
 9.  [functional] Validate park name - PASSES
@@ -48,6 +66,9 @@ unit tests covering 28 edge-case scenarios + 6 validate tests, all passing.
   must-rides get 0.3x score multiplier for strong preference.
 - Zone-based walking times (not per-ride matrix) for maintainability.
 - Unknown rides from API get defaults: 3 min duration, "small" tier, "unknown" zone.
+- All 10 edge-case improvement recommendations now implemented.
+- validate_plan_inputs() checks park, time, duration, must-rides offline.
+- No remaining planned tasks in tasks.json.
 - All 10 edge-case improvement recommendations now implemented.
 - validate_plan_inputs() checks park, time, duration, must-rides offline.
 - No remaining planned tasks in tasks.json.
