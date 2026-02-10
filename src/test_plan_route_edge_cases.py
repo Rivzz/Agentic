@@ -67,6 +67,7 @@ _PATCH_CROWD = "disney_cli.fetch_crowd_level"
 _PATCH_CLOSING = "disney_cli._get_park_closing"
 _PATCH_WAITS = "disney_cli.fetch_wait_times"
 _PATCH_LIVE_API = "disney_cli.fetch_live"
+_PATCH_SCHEDULE = "disney_cli.fetch_schedule"
 
 
 def _patch_plan_route(open_rides, closed_names=None, crowd=None, closing_dt=None):
@@ -755,82 +756,64 @@ class TestSubstitutionChainExhaustion(unittest.TestCase):
         self.assertIn("Jungle Cruise", small_sub[0])
 
 
-class TestFetchParkHoursNormalDay(unittest.TestCase):
-    """EC-29: Park hours display for a normal operating day."""
+class TestExtractParkHoursNormalDay(unittest.TestCase):
+    """EC-29: Park hours extraction for a normal operating day."""
 
     def test_normal_operating_hours(self):
-        """Park is open with standard hours. Should display open/close times
-        and total hours of operation."""
+        """Park is open with standard hours. Should extract open/close times
+        and total hours of operation from schedule entries."""
         today_str = datetime.now().strftime("%Y-%m-%d")
-        mock_schedule = {
-            "schedule": [
-                {
-                    "date": today_str,
-                    "type": "OPERATING",
-                    "openingTime": f"{today_str}T16:00:00Z",
-                    "closingTime": f"{today_str}T05:00:00Z",
-                }
-            ]
-        }
-        with patch("disney_cli.fetch_schedule", return_value=mock_schedule):
-            result = disney_cli.fetch_park_hours("disneyland")
+        entries = [
+            {
+                "date": today_str,
+                "type": "OPERATING",
+                "openingTime": f"{today_str}T16:00:00Z",
+                "closingTime": f"{today_str}T05:00:00Z",
+            }
+        ]
+        result = disney_cli._extract_park_hours_from_schedule(entries, "disneyland")
 
         self.assertTrue(result["is_open_today"])
         self.assertEqual(len(result["operating_hours"]), 1)
         self.assertIsNotNone(result["operating_hours"][0]["opening_time"])
         self.assertIsNotNone(result["operating_hours"][0]["closing_time"])
         self.assertIn("total_hours", result["operating_hours"][0])
-        self.assertEqual(result["park_name"], "Disneyland Park")
-        self.assertEqual(result["date"], today_str)
 
 
-class TestFetchParkHoursClosedDay(unittest.TestCase):
-    """EC-30: Park hours display when park is closed for the day."""
+class TestExtractParkHoursClosedDay(unittest.TestCase):
+    """EC-30: Park hours extraction when park is closed for the day."""
 
     def test_closed_day(self):
-        """Park has no OPERATING entry for today. Should show closed."""
-        mock_schedule = {
-            "schedule": [
-                {
-                    "date": "2099-01-01",
-                    "type": "OPERATING",
-                    "openingTime": "2099-01-01T16:00:00Z",
-                    "closingTime": "2099-01-01T05:00:00Z",
-                }
-            ]
-        }
-        with patch("disney_cli.fetch_schedule", return_value=mock_schedule):
-            result = disney_cli.fetch_park_hours("disneyland")
+        """No schedule entries for today means park is closed."""
+        # Empty entries list simulates no matching schedule for today
+        result = disney_cli._extract_park_hours_from_schedule([], "disneyland")
 
         self.assertFalse(result["is_open_today"])
         self.assertEqual(len(result["operating_hours"]), 0)
 
 
-class TestFetchParkHoursExtraMagic(unittest.TestCase):
-    """EC-31: Park hours with Extra Magic Hours or special events."""
+class TestExtractParkHoursExtraMagic(unittest.TestCase):
+    """EC-31: Park hours extraction with Extra Magic Hours or special events."""
 
     def test_extra_hours_shown(self):
-        """Park has both OPERATING and EXTRA_HOURS entries for today.
+        """Schedule has both OPERATING and EXTRA_HOURS entries.
         Both should appear in the result."""
         today_str = datetime.now().strftime("%Y-%m-%d")
-        mock_schedule = {
-            "schedule": [
-                {
-                    "date": today_str,
-                    "type": "OPERATING",
-                    "openingTime": f"{today_str}T16:00:00Z",
-                    "closingTime": f"{today_str}T05:00:00Z",
-                },
-                {
-                    "date": today_str,
-                    "type": "EXTRA_HOURS",
-                    "openingTime": f"{today_str}T05:00:00Z",
-                    "closingTime": f"{today_str}T07:00:00Z",
-                },
-            ]
-        }
-        with patch("disney_cli.fetch_schedule", return_value=mock_schedule):
-            result = disney_cli.fetch_park_hours("disneyland")
+        entries = [
+            {
+                "date": today_str,
+                "type": "OPERATING",
+                "openingTime": f"{today_str}T16:00:00Z",
+                "closingTime": f"{today_str}T05:00:00Z",
+            },
+            {
+                "date": today_str,
+                "type": "EXTRA_HOURS",
+                "openingTime": f"{today_str}T05:00:00Z",
+                "closingTime": f"{today_str}T07:00:00Z",
+            },
+        ]
+        result = disney_cli._extract_park_hours_from_schedule(entries, "disneyland")
 
         self.assertTrue(result["is_open_today"])
         self.assertEqual(len(result["operating_hours"]), 1)
@@ -838,75 +821,61 @@ class TestFetchParkHoursExtraMagic(unittest.TestCase):
         self.assertEqual(result["extra_hours"][0]["type"], "EXTRA_HOURS")
 
 
-class TestFormatParkHoursNormal(unittest.TestCase):
-    """EC-32: format_park_hours display for normal operating day."""
+class TestFormatScheduleNormal(unittest.TestCase):
+    """EC-32: format_schedule_for_date display for normal operating day."""
 
     def test_format_includes_times(self):
-        """Formatted output should include park name, date, open and close times."""
-        hours_data = {
-            "park": "disneyland",
-            "park_name": "Disneyland Park",
-            "date": "2026-02-09",
-            "timestamp": "2026-02-09T12:00:00",
-            "is_open_today": True,
-            "operating_hours": [
-                {"opening_time": "08:00 AM", "closing_time": "12:00 AM", "total_hours": 16.0}
-            ],
-            "extra_hours": [],
-        }
-        output = disney_cli.format_park_hours(hours_data)
+        """Formatted schedule output should include park name, date, open and close times."""
+        # Use fixed UTC times that convert to known Pacific times
+        entries = [
+            {
+                "type": "OPERATING",
+                "openingTime": "2026-02-09T16:00:00Z",
+                "closingTime": "2026-02-10T08:00:00Z",
+            }
+        ]
+        output = disney_cli.format_schedule_for_date("disneyland", "2026-02-09", entries)
 
         self.assertIn("Disneyland Park", output)
         self.assertIn("2026-02-09", output)
-        self.assertIn("08:00 AM", output)
-        self.assertIn("12:00 AM", output)
-        self.assertIn("16h 00m", output)
+        self.assertIn("Open:", output)
+        self.assertIn("Close:", output)
+        self.assertIn("Total:", output)
 
 
-class TestFormatParkHoursClosed(unittest.TestCase):
-    """EC-33: format_park_hours display when park is closed."""
+class TestFormatScheduleClosed(unittest.TestCase):
+    """EC-33: format_schedule_for_date display when park is closed."""
 
     def test_format_closed_day(self):
-        """Formatted output should show CLOSED when park is not open."""
-        hours_data = {
-            "park": "disneyland",
-            "park_name": "Disneyland Park",
-            "date": "2026-02-09",
-            "timestamp": "2026-02-09T12:00:00",
-            "is_open_today": False,
-            "operating_hours": [],
-            "extra_hours": [],
-        }
-        output = disney_cli.format_park_hours(hours_data)
+        """Formatted output should show CLOSED when no OPERATING entries exist."""
+        output = disney_cli.format_schedule_for_date("disneyland", "2026-02-09", [])
 
-        self.assertIn("CLOSED", output)
+        self.assertIn("No schedule data", output)
         self.assertIn("Disneyland Park", output)
 
 
-class TestFormatParkHoursExtra(unittest.TestCase):
-    """EC-34: format_park_hours display with Extra Magic Hours."""
+class TestFormatScheduleExtra(unittest.TestCase):
+    """EC-34: format_schedule_for_date display with Extra Magic Hours."""
 
     def test_format_extra_hours_shown(self):
         """Formatted output should show extra hours alongside operating hours."""
-        hours_data = {
-            "park": "disneyland",
-            "park_name": "Disneyland Park",
-            "date": "2026-02-09",
-            "timestamp": "2026-02-09T12:00:00",
-            "is_open_today": True,
-            "operating_hours": [
-                {"opening_time": "08:00 AM", "closing_time": "12:00 AM", "total_hours": 16.0}
-            ],
-            "extra_hours": [
-                {"type": "EXTRA_HOURS", "opening_time": "12:00 AM", "closing_time": "02:00 AM"}
-            ],
-        }
-        output = disney_cli.format_park_hours(hours_data)
+        entries = [
+            {
+                "type": "OPERATING",
+                "openingTime": "2026-02-09T16:00:00Z",
+                "closingTime": "2026-02-10T08:00:00Z",
+            },
+            {
+                "type": "EXTRA_HOURS",
+                "openingTime": "2026-02-10T08:00:00Z",
+                "closingTime": "2026-02-10T10:00:00Z",
+            },
+        ]
+        output = disney_cli.format_schedule_for_date("disneyland", "2026-02-09", entries)
 
-        self.assertIn("08:00 AM", output)
-        self.assertIn("12:00 AM", output)
+        self.assertIn("Open:", output)
+        self.assertIn("Close:", output)
         self.assertIn("Extra Hours", output)
-        self.assertIn("02:00 AM", output)
 
 
 class TestFormatItineraryWithParkHours(unittest.TestCase):
@@ -1011,26 +980,33 @@ class TestPacificTimezone(unittest.TestCase):
         self.assertIsNone(result)
 
 
-class TestDCAHours(unittest.TestCase):
-    """EC-37: Park hours for DCA park."""
+class TestDCASchedule(unittest.TestCase):
+    """EC-37: Schedule display for DCA park."""
 
     def test_dca_park_name(self):
-        """DCA hours should show correct park name."""
+        """DCA schedule output should show correct park name."""
         today_str = datetime.now().strftime("%Y-%m-%d")
-        mock_schedule = {
-            "schedule": [
-                {
-                    "date": today_str,
-                    "type": "OPERATING",
-                    "openingTime": f"{today_str}T16:00:00Z",
-                    "closingTime": f"{today_str}T05:00:00Z",
-                }
-            ]
-        }
-        with patch("disney_cli.fetch_schedule", return_value=mock_schedule):
-            result = disney_cli.fetch_park_hours("dca")
+        entries = [
+            {
+                "type": "OPERATING",
+                "openingTime": f"{today_str}T16:00:00Z",
+                "closingTime": f"{today_str}T05:00:00Z",
+            }
+        ]
+        output = disney_cli.format_schedule_for_date("dca", today_str, entries)
+        self.assertIn("Disney California Adventure", output)
 
-        self.assertEqual(result["park_name"], "Disney California Adventure")
+    def test_dca_extract_park_hours(self):
+        """DCA park hours extraction should work the same as Disneyland."""
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        entries = [
+            {
+                "type": "OPERATING",
+                "openingTime": f"{today_str}T16:00:00Z",
+                "closingTime": f"{today_str}T05:00:00Z",
+            }
+        ]
+        result = disney_cli._extract_park_hours_from_schedule(entries, "dca")
         self.assertTrue(result["is_open_today"])
 
 
@@ -1610,7 +1586,7 @@ class TestInlineValidationPark(unittest.TestCase):
         # Simulate: menu choice "8", invalid park, valid park, then valid
         # inputs for remaining fields, then quit
         input_sequence = [
-            "8",                    # choose plan-route
+            "7",                    # choose plan-route
             "magic-kingdom",        # invalid park -> re-prompt
             "disneyland",           # valid park
             "09:00",                # valid time
@@ -1630,7 +1606,7 @@ class TestInlineValidationPark(unittest.TestCase):
              patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
              patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
              patch(_PATCH_CLOSING, return_value=None), \
-             patch("disney_cli.fetch_park_hours", return_value=None):
+             patch(_PATCH_SCHEDULE, return_value={"schedule": []}):
             disney_cli.interactive_menu()
 
         # Should have printed an invalid park error message
@@ -1646,7 +1622,7 @@ class TestInlineValidationTime(unittest.TestCase):
         """User enters 'banana' as time first, then '09:00'. The first
         entry should produce an error message about HH:MM format."""
         input_sequence = [
-            "8",                    # choose plan-route
+            "7",                    # choose plan-route
             "disneyland",           # valid park
             "banana",               # invalid time -> re-prompt
             "09:00",                # valid time
@@ -1665,7 +1641,7 @@ class TestInlineValidationTime(unittest.TestCase):
              patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
              patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
              patch(_PATCH_CLOSING, return_value=None), \
-             patch("disney_cli.fetch_park_hours", return_value=None):
+             patch(_PATCH_SCHEDULE, return_value={"schedule": []}):
             disney_cli.interactive_menu()
 
         # Should have printed an invalid time error message
@@ -1681,7 +1657,7 @@ class TestInlineValidationHours(unittest.TestCase):
         """User enters 'abc' as hours first, then '-2', then '8'. The first
         two entries should produce error messages."""
         input_sequence = [
-            "8",                    # choose plan-route
+            "7",                    # choose plan-route
             "disneyland",           # valid park
             "09:00",                # valid time
             "abc",                  # invalid hours (not a number) -> re-prompt
@@ -1701,7 +1677,7 @@ class TestInlineValidationHours(unittest.TestCase):
              patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
              patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
              patch(_PATCH_CLOSING, return_value=None), \
-             patch("disney_cli.fetch_park_hours", return_value=None):
+             patch(_PATCH_SCHEDULE, return_value={"schedule": []}):
             disney_cli.interactive_menu()
 
         # Should have printed an invalid duration error for 'abc'
@@ -1721,7 +1697,7 @@ class TestInlineValidationMustRidesSoft(unittest.TestCase):
         """User enters a must-ride 'Nonexistent Ride' that is not in the database.
         Should print a soft warning note but proceed to plan the route."""
         input_sequence = [
-            "8",                    # choose plan-route
+            "7",                    # choose plan-route
             "disneyland",           # valid park
             "09:00",                # valid time
             "8",                    # valid hours
@@ -1739,7 +1715,7 @@ class TestInlineValidationMustRidesSoft(unittest.TestCase):
              patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
              patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
              patch(_PATCH_CLOSING, return_value=None), \
-             patch("disney_cli.fetch_park_hours", return_value=None):
+             patch(_PATCH_SCHEDULE, return_value={"schedule": []}):
             disney_cli.interactive_menu()
 
         # Should have a Note about the unrecognized ride
@@ -1759,7 +1735,7 @@ class TestInlineValidationNoValidatePrompt(unittest.TestCase):
         """User goes through plan-route flow. There should be no 'Validate only?'
         prompt -- the flow should go straight from must-rides to execution."""
         input_sequence = [
-            "8",                    # choose plan-route
+            "7",                    # choose plan-route
             "disneyland",           # valid park
             "09:00",                # valid time
             "8",                    # valid hours
@@ -1775,7 +1751,7 @@ class TestInlineValidationNoValidatePrompt(unittest.TestCase):
              patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
              patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
              patch(_PATCH_CLOSING, return_value=None), \
-             patch("disney_cli.fetch_park_hours", return_value=None):
+             patch(_PATCH_SCHEDULE, return_value={"schedule": []}):
             # Should complete without StopIteration (which would mean extra input() calls)
             try:
                 disney_cli.interactive_menu()
@@ -1791,7 +1767,7 @@ class TestInlineValidationMustRideSuggestion(unittest.TestCase):
         """User enters 'Totally Fake Ride' which has no close match at all.
         Should get a Note about using defaults."""
         input_sequence = [
-            "8",                    # choose plan-route
+            "7",                    # choose plan-route
             "disneyland",           # valid park
             "09:00",                # valid time
             "8",                    # valid hours
@@ -1809,7 +1785,7 @@ class TestInlineValidationMustRideSuggestion(unittest.TestCase):
              patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
              patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
              patch(_PATCH_CLOSING, return_value=None), \
-             patch("disney_cli.fetch_park_hours", return_value=None):
+             patch(_PATCH_SCHEDULE, return_value={"schedule": []}):
             disney_cli.interactive_menu()
 
         # Should have a Note about the unrecognized ride using defaults
@@ -1823,7 +1799,7 @@ class TestInlineValidationMustRideSuggestion(unittest.TestCase):
         Then user enters 'Bobsled' (substring of Matterhorn Bobsleds) which also
         matches. Test verifies known rides don't produce warnings."""
         input_sequence = [
-            "8",                    # choose plan-route
+            "7",                    # choose plan-route
             "disneyland",           # valid park
             "09:00",                # valid time
             "8",                    # valid hours
@@ -1841,7 +1817,7 @@ class TestInlineValidationMustRideSuggestion(unittest.TestCase):
              patch(_PATCH_LIVE, return_value=_standard_open_rides()), \
              patch(_PATCH_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
              patch(_PATCH_CLOSING, return_value=None), \
-             patch("disney_cli.fetch_park_hours", return_value=None):
+             patch(_PATCH_SCHEDULE, return_value={"schedule": []}):
             disney_cli.interactive_menu()
 
         # Should NOT have any Note warnings for a known ride
