@@ -1,0 +1,12 @@
+#### Task 25: Route map visualization (Leaflet/OpenStreetMap)
+- Added RIDE_GPS dict with GPS coordinates for all 44 rides (27 DL + 17 DCA) plus PARK_ENTRANCE_GPS
+- Added generate_route_map() for single-park routes: numbered circle markers, colored polylines, popups with ride details, entrance marker, scrollable legend
+- Added generate_multi_route_map() for cross-park routes: markers for both parks, dashed line for park-hop transition, per-park color-offset segments
+- Shared helper _build_leaflet_html() generates full standalone HTML with Leaflet CDN, OpenStreetMap tiles, CSS-styled labels and legend
+- _MAP_COLORS palette has 17 visually distinct colors for route segment differentiation
+- Map generation integrated at all 4 output points: interactive plan-route, interactive plan-route-multi, CLI plan-route, CLI plan-route-multi
+- Map files saved to data/ directory with timestamped filenames (route_map_{park}_{timestamp}.html)
+- Map generation wrapped in try/except so failures never break the existing route output
+- Added 12 new unit tests (MAP-01 through MAP-12): HTML generation, marker counts, ride names, multi-park hop lines, GPS coverage, output paths, empty stops, polylines, legend
+- All 147 tests passing (135 existing + 12 new)
+- Mirrored all changes to init.sh embedded Python source

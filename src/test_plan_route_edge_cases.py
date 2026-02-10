@@ -2451,6 +2451,236 @@ class TestCrossParkParseHelpers(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# MAP-01..MAP-08 — Route map visualization tests
+# ---------------------------------------------------------------------------
+class TestRouteMapVisualization(unittest.TestCase):
+    """Tests for generate_route_map() and generate_multi_route_map()."""
+
+    def setUp(self):
+        import tempfile
+        self.tmpdir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _make_single_park_result(self, park="disneyland", num_stops=3):
+        stops = []
+        rides = list(disney_cli.PARK_RIDES.get(park, {}).keys())[:num_stops]
+        for i, name in enumerate(rides):
+            stops.append({
+                "stop": i + 1,
+                "name": name,
+                "walk_min": 3,
+                "wait_min": 20,
+                "ride_min": 5,
+                "arrive_at": f"09:{i*10:02d}",
+                "finish_at": f"09:{i*10+8:02d}",
+                "is_must_ride": i == 0,
+                "zone": disney_cli.PARK_RIDES[park][name]["zone"],
+            })
+        return {
+            "park": park,
+            "arrive_time": "09:00",
+            "duration_hours": 8,
+            "effective_hours": 8,
+            "timestamp": "2026-02-10T09:00:00",
+            "itinerary": {
+                "stops": stops,
+                "summary": {
+                    "total_rides": len(stops),
+                    "total_walk_min": 9,
+                    "total_wait_min": 60,
+                    "total_ride_min": 15,
+                    "total_min_used": 84,
+                    "duration_hours": 8,
+                },
+            },
+        }
+
+    def _make_multi_park_result(self):
+        dl_rides = list(disney_cli.PARK_RIDES["disneyland"].keys())[:2]
+        dca_rides = list(disney_cli.PARK_RIDES["dca"].keys())[:2]
+        stops = []
+        stop_num = 1
+        for name in dl_rides:
+            stops.append({
+                "stop": stop_num,
+                "name": name,
+                "walk_min": 3,
+                "wait_min": 20,
+                "ride_min": 5,
+                "arrive_at": f"09:{(stop_num-1)*10:02d}",
+                "finish_at": f"09:{(stop_num-1)*10+8:02d}",
+                "is_must_ride": False,
+                "zone": disney_cli.PARK_RIDES["disneyland"][name]["zone"],
+                "park": "disneyland",
+            })
+            stop_num += 1
+        stops.append({
+            "type": "park_hop",
+            "from_park": "disneyland",
+            "to_park": "dca",
+            "walk_min": 10,
+            "stop": stop_num,
+        })
+        stop_num += 1
+        for name in dca_rides:
+            stops.append({
+                "stop": stop_num,
+                "name": name,
+                "walk_min": 3,
+                "wait_min": 15,
+                "ride_min": 4,
+                "arrive_at": f"10:{(stop_num-4)*10:02d}",
+                "finish_at": f"10:{(stop_num-4)*10+7:02d}",
+                "is_must_ride": False,
+                "zone": disney_cli.PARK_RIDES["dca"][name]["zone"],
+                "park": "dca",
+            })
+            stop_num += 1
+        return {
+            "parks": ["disneyland", "dca"],
+            "arrive_time": "09:00",
+            "total_hours": 10,
+            "split_hours": [5.0, 5.0],
+            "cross_park_walk_min": 10,
+            "timestamp": "2026-02-10T09:00:00",
+            "itinerary": {
+                "stops": stops,
+                "summary": {
+                    "total_rides": 4,
+                    "total_walk_min": 12,
+                    "total_wait_min": 70,
+                    "total_ride_min": 18,
+                    "total_transition_min": 10,
+                    "total_min_used": 110,
+                    "total_hours": 10,
+                },
+            },
+            "crowd": {},
+            "closed_rides": {},
+        }
+
+    def test_map01_single_park_produces_html(self):
+        """MAP-01: generate_route_map produces a valid HTML file."""
+        result = self._make_single_park_result()
+        path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
+        self.assertIsNotNone(path)
+        self.assertTrue(os.path.exists(path))
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("leaflet", html.lower())
+        self.assertIn("L.map", html)
+        self.assertIn("L.tileLayer", html)
+
+    def test_map02_single_park_correct_marker_count(self):
+        """MAP-02: HTML contains correct number of ride markers plus entrance."""
+        result = self._make_single_park_result(num_stops=4)
+        path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        # 4 ride markers + 1 entrance marker = 5 circleMarker calls
+        marker_count = html.count("L.circleMarker")
+        # Each polyline also adds an arrow dot, so markers = 5 + polyline arrows
+        # At minimum we should have 5 ride/entrance markers
+        self.assertGreaterEqual(marker_count, 5)
+
+    def test_map03_single_park_contains_ride_names(self):
+        """MAP-03: HTML contains the ride names from the itinerary."""
+        result = self._make_single_park_result()
+        path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        for stop in result["itinerary"]["stops"]:
+            self.assertIn(stop["name"], html)
+
+    def test_map04_multi_park_produces_html(self):
+        """MAP-04: generate_multi_route_map produces a valid HTML file."""
+        result = self._make_multi_park_result()
+        path = disney_cli.generate_multi_route_map(result, output_dir=self.tmpdir)
+        self.assertIsNotNone(path)
+        self.assertTrue(os.path.exists(path))
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("leaflet", html.lower())
+        self.assertIn("L.map", html)
+
+    def test_map05_multi_park_has_park_hop_line(self):
+        """MAP-05: Multi-park map contains a dashed line for park-hop transition."""
+        result = self._make_multi_park_result()
+        path = disney_cli.generate_multi_route_map(result, output_dir=self.tmpdir)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("dashArray", html)
+
+    def test_map06_multi_park_has_both_park_markers(self):
+        """MAP-06: Multi-park map has rides from both Disneyland and DCA."""
+        result = self._make_multi_park_result()
+        path = disney_cli.generate_multi_route_map(result, output_dir=self.tmpdir)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        dl_rides = list(disney_cli.PARK_RIDES["disneyland"].keys())[:2]
+        dca_rides = list(disney_cli.PARK_RIDES["dca"].keys())[:2]
+        for name in dl_rides:
+            self.assertIn(name, html)
+        for name in dca_rides:
+            self.assertIn(name, html)
+
+    def test_map07_ride_gps_covers_all_park_rides(self):
+        """MAP-07: RIDE_GPS has coordinates for every ride in PARK_RIDES."""
+        for park, rides in disney_cli.PARK_RIDES.items():
+            gps_park = disney_cli.RIDE_GPS.get(park, {})
+            for ride_name in rides:
+                self.assertIn(
+                    ride_name, gps_park,
+                    f"RIDE_GPS['{park}'] missing '{ride_name}'"
+                )
+                coords = gps_park[ride_name]
+                self.assertEqual(len(coords), 2, f"GPS for '{ride_name}' should be (lat, lng)")
+                self.assertIsInstance(coords[0], float, f"Lat for '{ride_name}' not float")
+                self.assertIsInstance(coords[1], float, f"Lng for '{ride_name}' not float")
+
+    def test_map08_output_path_contains_park_name(self):
+        """MAP-08: Generated map filename contains the park identifier."""
+        result = self._make_single_park_result(park="dca")
+        path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
+        self.assertIn("dca", os.path.basename(path))
+
+    def test_map09_empty_stops_returns_none(self):
+        """MAP-09: generate_route_map returns None when no stops in itinerary."""
+        result = {"park": "disneyland", "itinerary": {"stops": [], "summary": {}}}
+        path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
+        self.assertIsNone(path)
+
+    def test_map10_multi_empty_stops_returns_none(self):
+        """MAP-10: generate_multi_route_map returns None when no stops."""
+        result = {
+            "parks": ["disneyland", "dca"],
+            "itinerary": {"stops": [], "summary": {}},
+        }
+        path = disney_cli.generate_multi_route_map(result, output_dir=self.tmpdir)
+        self.assertIsNone(path)
+
+    def test_map11_polylines_present(self):
+        """MAP-11: HTML contains polyline elements for walking route segments."""
+        result = self._make_single_park_result(num_stops=3)
+        path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("L.polyline", html)
+
+    def test_map12_legend_present(self):
+        """MAP-12: HTML contains a legend div with ride entries."""
+        result = self._make_single_park_result(num_stops=3)
+        path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("legend", html)
+        self.assertIn("Entrance", html)
+
+
+# ---------------------------------------------------------------------------
 # Summary of findings (printed when running directly)
 # ---------------------------------------------------------------------------
 FINDINGS_SUMMARY = """

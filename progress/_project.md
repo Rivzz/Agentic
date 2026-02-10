@@ -7,7 +7,7 @@ calculation, optimal ride route planner, non-ride attraction filtering,
 edge-case test suite, DCA trip planning, all 10 plan-route improvement
 recommendations, schedule date filter, inline input validation,
 consolidated schedule/hours command, and cross-park multi-park day planner.
-24 tasks functional, 0 planned. Test suite: 135 unit tests, all passing.
+25 tasks functional, 0 planned. Test suite: 147 unit tests, all passing.
 
 ### What Was Done This Session
 <!-- per-task session notes are in progress/task-*.md -->
@@ -18,8 +18,8 @@ consolidated schedule/hours command, and cross-park multi-park day planner.
   .claude/scripts/init.sh      - Initialization script (generates CLI)
   .claude/skills/              - Skill definitions (disney-data, claude-progress, tasks)
   .claude/hooks/               - Safety hooks (submit gate, context injection, stop gate)
-  src/disney_cli.py            - Main CLI executable (~1983 lines)
-  src/test_plan_route_edge_cases.py - Edge-case test suite (135 tests)
+  src/disney_cli.py            - Main CLI executable (~2398 lines)
+  src/test_plan_route_edge_cases.py - Edge-case test suite (147 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
   tasks/                       - Per-task JSON files (source of truth)
   progress/                    - Per-task progress files (source of truth)
@@ -42,6 +42,9 @@ consolidated schedule/hours command, and cross-park multi-park day planner.
 - Must-rides support park prefix (dl:RideName, dca:RideName) for explicit routing
 - Mickey ASCII art: 21-line three-circle design, algorithmically generated and
   hand-tuned, perfectly symmetric around column 27 within 56-char header border
+- Route map visualization: generates standalone Leaflet/OpenStreetMap HTML files
+  with numbered ride markers, colored walking polylines, popups, and legend.
+  RIDE_GPS contains GPS coords for all 44 rides. Maps saved to data/ directory.
 
 ### Suggested Future Tasks
 - Historical wait time tracking: periodic data collection + trend analysis
