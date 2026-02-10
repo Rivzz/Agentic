@@ -765,6 +765,7 @@ def select_rides(open_rides, must_rides=None):
                 for r in open_rides:
                     if r["tier"] == "big" and r not in selected:
                         r["substituted_for"] = mr
+                        r["must_ride"] = True
                         selected.append(r)
                         warnings.append(f"  -> Substituted: {r['name']}")
                         sub_found = True
@@ -774,6 +775,7 @@ def select_rides(open_rides, must_rides=None):
                     for r in open_rides:
                         if r["tier"] == "small" and r not in selected:
                             r["substituted_for"] = mr
+                            r["must_ride"] = True
                             selected.append(r)
                             warnings.append(f"  -> Substituted (small-tier): {r['name']}")
                             sub_found = True
@@ -803,24 +805,14 @@ def select_rides(open_rides, must_rides=None):
             selected.append(small[si]); si += 1
     return selected, []
 
-def calculate_route(candidates, park, arrive_str, duration_hours):
-    """Order rides using nearest-neighbor greedy to minimize walk+wait time.
+def _greedy_schedule(pool, park_key, current_zone, current_time, end_time):
+    """Run greedy nearest-neighbor on *pool*, returning (scheduled, zone, time).
 
-    Returns ordered list of stop dicts with timing info.
+    Picks rides from *pool* minimizing (walk + wait) that fit before end_time.
+    Returns the list of scheduled stop dicts, the final zone, and the final time.
     """
-    park_key = "disneyland" if park in ("disneyland", "dl") else park
-    entrance = PARK_ENTRANCE.get(park, PARK_ENTRANCE.get(park_key, "main_street"))
-
-    try:
-        today = datetime.now().strftime("%Y-%m-%d")
-        current_time = datetime.strptime(f"{today} {arrive_str}", "%Y-%m-%d %H:%M")
-    except ValueError:
-        current_time = datetime.now()
-
-    end_time = current_time + timedelta(hours=duration_hours)
-    current_zone = entrance
     route = []
-    remaining = list(candidates)
+    remaining = list(pool)
 
     while remaining and current_time < end_time:
         best = None
@@ -835,8 +827,6 @@ def calculate_route(candidates, park, arrive_str, duration_hours):
             if finish > end_time:
                 continue
             score = walk + wait
-            if ride.get("must_ride"):
-                score *= 0.3
             if score < best_score:
                 best_score = score
                 best = ride
@@ -850,7 +840,6 @@ def calculate_route(candidates, park, arrive_str, duration_hours):
         finish_at = board_at + timedelta(minutes=best["duration"])
 
         route.append({
-            "stop": len(route) + 1,
             "name": best["name"],
             "tier": best["tier"],
             "land": best.get("land", ""),
@@ -867,6 +856,47 @@ def calculate_route(candidates, park, arrive_str, duration_hours):
         current_time = finish_at
         current_zone = best["zone"]
         remaining.remove(best)
+
+    return route, current_zone, current_time
+
+def calculate_route(candidates, park, arrive_str, duration_hours):
+    """Order rides using nearest-neighbor greedy to minimize walk+wait time.
+
+    Must-rides are scheduled first so they appear at the top of the itinerary.
+    Non-must-rides fill the remaining visit window afterward.
+
+    Returns ordered list of stop dicts with timing info.
+    """
+    park_key = "disneyland" if park in ("disneyland", "dl") else park
+    entrance = PARK_ENTRANCE.get(park, PARK_ENTRANCE.get(park_key, "main_street"))
+
+    try:
+        today = datetime.now().strftime("%Y-%m-%d")
+        current_time = datetime.strptime(f"{today} {arrive_str}", "%Y-%m-%d %H:%M")
+    except ValueError:
+        current_time = datetime.now()
+
+    end_time = current_time + timedelta(hours=duration_hours)
+    current_zone = entrance
+
+    # Split candidates into must-rides (scheduled first) and the rest
+    must_pool = [r for r in candidates if r.get("must_ride")]
+    rest_pool = [r for r in candidates if not r.get("must_ride")]
+
+    # Phase 1: schedule must-rides first
+    must_route, current_zone, current_time = _greedy_schedule(
+        must_pool, park_key, current_zone, current_time, end_time
+    )
+
+    # Phase 2: fill remaining time with non-must-rides
+    rest_route, current_zone, current_time = _greedy_schedule(
+        rest_pool, park_key, current_zone, current_time, end_time
+    )
+
+    # Combine and number stops sequentially
+    route = must_route + rest_route
+    for i, stop in enumerate(route):
+        stop["stop"] = i + 1
 
     return route
 

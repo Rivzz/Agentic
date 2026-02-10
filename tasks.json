@@ -316,5 +316,22 @@
       "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes with all existing and new tests"
     ],
     "passes": true
+  },
+  {
+    "category": "functional",
+    "description": "Prioritize must-rides at top of route - Modify calculate_route() so that must-ride attractions are scheduled first at the beginning of the itinerary rather than being interleaved throughout the route by the greedy nearest-neighbor algorithm. Must-rides should be visited in an optimized order among themselves before any non-must-rides are considered.",
+    "steps": [
+      "Modify calculate_route() to split candidates into must-ride and non-must-ride groups",
+      "Schedule all must-rides first using the greedy nearest-neighbor algorithm (walk+wait minimization) among only must-rides",
+      "After all must-rides are scheduled, continue scheduling remaining non-must-rides with the same greedy algorithm for the rest of the visit window",
+      "Remove the 0.3x score multiplier for must-rides since they are now explicitly prioritized by ordering rather than score weighting",
+      "Update format_itinerary() if needed to ensure must-ride stars still display correctly with the new ordering",
+      "Mirror all changes into the init.sh embedded Python source",
+      "Validate: existing unit tests still pass (python -m pytest src/test_plan_route_edge_cases.py -v)",
+      "Validate: must-rides appear as the first stops in the itinerary when provided",
+      "Validate: non-must-rides still follow an optimized order after must-rides are completed",
+      "Validate: edge case where must-rides alone exceed the time budget still produces a partial route with warnings"
+    ],
+    "passes": true
   }
 ]
