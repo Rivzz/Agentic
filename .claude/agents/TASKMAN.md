@@ -43,8 +43,9 @@ model: opus
 2. Update `claude-progress.txt` following the `claude-progress` skill template and rotation rules
 3. Push the feature branch to remote (`git push -u origin feature/<slug>`)
 4. **Sync tasks.json from main** — run `git show main:tasks.json` and compare against your worktree's `tasks.json`. If main contains tasks (new or with updated categories) that your worktree does not have, merge those entries into your worktree's `tasks.json` before committing. This accounts for work completed by other agents while you were working.
-5. Create a pull request targeting `main` — do **not** merge it; leave it open for user review
-6. Remove the local worktree (`git worktree remove ../worktree-<slug>`) — the remote branch and PR remain intact
+5. **Sync claude-progress.txt from main** — run `git show main:claude-progress.txt` and apply the merge rules from the `claude-progress` skill: (a) regenerate Tasks Reference from the merged `tasks.json`, (b) merge other agents' task sub-sections (e.g. `#### Task N: ...`) into your Previous Session with a `(merged from main)` marker, (c) update Current State counts. Skip this step if the command fails (you are the first agent).
+6. Create a pull request targeting `main` — do **not** merge it; leave it open for user review
+7. Remove the local worktree (`git worktree remove ../worktree-<slug>`) — the remote branch and PR remain intact
 
 ## Task Delegation
 
