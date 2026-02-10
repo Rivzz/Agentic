@@ -1,50 +1,54 @@
 ## Agentic - Disneyland Data Acquisition Interface
-Last updated: 2026-02-06
+Last updated: 2026-02-09
 
 ### Current State
 Project has a working CLI with ASCII Mickey ears header, crowd level
 calculation, optimal ride route planner, and non-ride attraction filtering.
-Five tasks completed. Hook system enforces file updates.
+Six tasks completed. Task 6 added edge-case analysis for plan-route.
+Test suite: 31 unit tests covering 27 edge-case scenarios, all passing.
 
 ### What Was Done This Session
-- Created enforce_updates.py Stop hook that blocks Claude from finishing
-  until claude-progress.txt is updated (tasks.json update is advisory).
-- Modified review_context.py to write a .last_prompt_time marker file
-  at the start of each turn and reset the block counter.
-- Updated settings.json to register the new Stop hook.
-- Hook mechanism:
-  1. UserPromptSubmit → review_context.py writes timestamp marker
-  2. Claude does work
-  3. Stop → enforce_updates.py compares file mtimes against marker
-  4. If claude-progress.txt mtime < marker → blocks with reason message
-  5. Safety: max 2 blocks per turn to prevent infinite loops
-- Validated: syntax on both hooks, valid JSON in settings.json
+- Added Task 6: Edge-case analysis for plan-route feature
+- Created src/test_plan_route_edge_cases.py (31 tests, 27 scenarios)
+- All tests use mock data (no live API calls)
+- Key findings by category:
+  INPUT VALIDATION GAPS:
+    - 0/negative hours silently produce empty plans (no warning)
+    - Malformed arrival time silently falls back to now() (no error)
+    - Invalid park name causes unhandled KeyError crash
+  MUST-RIDE EDGE CASES:
+    - Empty string "" matches first ride via substring check (bug)
+    - Duplicate must-ride triggers false "closed or not found" warning
+    - Partial match is order-dependent, no disambiguation
+    - Substitution only tries big-tier; silently fails for others
+  ROUTE CALCULATION:
+    - Empty itinerary gives no user guidance about why
+    - Truncation hides must-ride star and substitution info for long names
+  WORKING CORRECTLY:
+    - Park closing cap, arrive-after-close error, fractional hours
+    - Unicode quote normalization, DCA zones, auto-balance ratios
+    - Extreme wait filtering, exact-fit single ride, must-ride overflow warnings
+- 10 recommendations documented for user-facing improvements
 
 ### Previous Sessions
+- Session 6: Created hooks (enforce_updates.py Stop hook, review_context.py)
 - Session 5: Implemented non-ride attraction filter (Task 5)
-  - Removed carousels/scenic from PARK_RIDES, added EXCLUDED_ATTRACTIONS (33)
-  - Added Star Tours and Mickey & Minnie's Runaway Railway
-  - Validated: syntax, help, 10 unit tests pass
 - Session 4: Implemented optimal ride route planner (Task 4)
-  - Added PARK_ZONES, PARK_RIDES, PARK_ENTRANCE static data
-  - Added 11 route planning functions
-  - Validated: syntax, help, 180 unit tests pass
 
 ### Project Structure
   .claude/scripts/init.sh      - Initialization script (generates CLI)
   .claude/skills/              - Skill definitions (disney-data, claude-progress)
   .claude/hooks/               - Safety hook (user_prompt_submit.py)
   src/disney_cli.py            - Main CLI executable (~930 lines)
+  src/test_plan_route_edge_cases.py - Edge-case test suite (31 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
   tasks.json                   - Task tracker
   claude-progress.txt          - This file
 
 ### Tasks Reference (tasks.json)
-1. [functional] Project initialization - PASSES
-2. [functional] Text Mickey ears on prompt - PASSES
-3. [functional] Crowd level formula (1-10 scale) - PASSES
 4. [functional] Optimal ride route planner - PASSES
 5. [functional] Filter non-ride attractions from plan-route - PASSES
+6. [functional] Edge-case analysis for plan-route - PASSES (31/31 tests)
 
 ### Key Technical Notes
 - APIs: no auth, ~5 min update frequency.
@@ -53,9 +57,7 @@ Five tasks completed. Hook system enforces file updates.
   must-rides get 0.3x score multiplier for strong preference.
 - Zone-based walking times (not per-ride matrix) for maintainability.
 - Unknown rides from API get defaults: 3 min duration, "small" tier, "unknown" zone.
-- Crowd level labels: 1=Ghost Town...10=Insane.
-- plan-route refreshes API data on every call for up-to-date predictions.
-- EXCLUDED_ATTRACTIONS (33 entries) filters carousels, shows, experiences,
-  walkthroughs, character meets, transportation, playgrounds, galleries,
-  shooting galleries, tours, and games from route planning.
-- _EXCLUDED_SUFFIXES filters "Single Rider" duplicate entries from APIs.
+- Edge-case test file documents 10 concrete improvement recommendations:
+  validate duration>0, validate time format, validate park name, strip empty
+  must-rides, deduplicate must-rides, disambiguate partial matches, try
+  small-tier substitution, explain empty routes, fix truncation, add --validate flag.
