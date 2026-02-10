@@ -4,47 +4,59 @@ Last updated: 2026-02-10
 ### Current State
 Project has a working CLI with ASCII Mickey ears header, crowd level
 calculation, optimal ride route planner, non-ride attraction filtering,
-edge-case test suite, park operating hours command, DCA trip planning,
-all 10 plan-route improvement recommendations, schedule date filter,
-inline input validation for interactive plan-route, and must-rides
-priority ordering (must-rides appear first in generated routes).
-21 tasks completed (all functional). Test suite: 105 unit tests, all passing.
-No planned tasks remain in tasks.json -- awaiting new task direction.
+edge-case test suite, DCA trip planning, all 10 plan-route improvement
+recommendations, schedule date filter, inline input validation, and
+consolidated schedule/hours command.
+22 tasks functional, 1 planned. Test suite: 100 unit tests, all passing.
 
 ### What Was Done This Session
-#### Task 21: Prioritize must-rides at top of route
-- Refactored calculate_route() into a two-phase algorithm:
-  - Extracted _greedy_schedule() helper that runs the greedy nearest-neighbor
-    on a given pool of rides
-  - Phase 1: schedule all must-rides first using greedy among only must-rides
-  - Phase 2: fill remaining time with non-must-rides using greedy on the rest
-- Removed the old 0.3x score multiplier for must-rides (no longer needed since
-  ordering handles priority explicitly)
-- Fixed substitution logic in select_rides(): substituted rides now get
-  must_ride=True so they are also prioritized in the must-ride phase
-- Added 6 new unit tests (MR-PRI-01 and MR-PRI-02 classes):
-  - Must-rides appear before non-must-rides
-  - Single must-ride is stop #1
-  - No must-rides = standard greedy (no regression)
-  - DCA must-rides also appear first
-  - Tight time budget with must-rides only
-  - Substituted must-ride appears in priority block
+#### Task 23: Consolidate hours and schedule commands
+- Removed fetch_park_hours() and format_park_hours() functions from disney_cli.py
+- Added _extract_park_hours_from_schedule() helper that converts filtered schedule
+  entries into the park_hours dict format used by format_itinerary()
+- Updated plan_route() to derive park_hours from fetch_schedule() +
+  filter_schedule_by_date() + _extract_park_hours_from_schedule() instead of
+  calling the removed fetch_park_hours()
+- Removed 'hours' as separate interactive menu option (was #7), renumbered:
+  plan-route is now #7, save is now #8 (8 options total, down from 9)
+- Removed 'hours' CLI handler from main() and from save_data() dispatch
+- Updated module docstring: 'hours' no longer listed, schedule description
+  notes it serves as park hours when no date is given
+- Updated format_schedule_for_date() description in menu: "Park schedule / hours"
+- Updated error messages to show correct available commands (no 'hours')
+- Rewrote 9 unit tests: EC-29/30/31 now test _extract_park_hours_from_schedule(),
+  EC-32/33/34 now test format_schedule_for_date(), EC-37 tests DCA schedule
+- Updated 7 interactive validation tests (IV-01 through IV-06) to mock
+  fetch_schedule instead of fetch_park_hours, and use menu option "7" for
+  plan-route instead of "8"
 - Mirrored all changes to init.sh embedded Python source
-- All 105 tests passing (99 existing + 6 new)
+- CLI reduced from ~1459 to ~1392 lines (67 lines of redundancy removed)
+- All 100 tests passing
 
 ### Previous Session
+#### Task 21: Prioritize must-rides at top of route (merged from main)
+- Refactored calculate_route() into two-phase algorithm with _greedy_schedule() helper
+- Phase 1: schedule must-rides first; Phase 2: fill remaining time with non-must-rides
+- Removed 0.3x score multiplier; substituted rides get must_ride=True for priority
+- Added 6 new unit tests (MR-PRI-01, MR-PRI-02); 105 tests on main
+
 #### Task 20: Inline input validation for plan-route interactive mode
-- Inline validation for park/time/hours/must-rides in interactive mode
-- All 99 tests passing at end of that session
+- Replaced old plan-route interactive flow with inline validation
+- Added 7 new unit tests (IV-01 through IV-06)
+- All 99 tests passing
+
+#### Task 19: Schedule date filter
+- Added parse_date_input(), filter_schedule_by_date(), format_schedule_for_date()
+- 40 new unit tests for schedule date filtering
 
 ### Project Structure
   .claude/scripts/init.sh      - Initialization script (generates CLI)
   .claude/skills/              - Skill definitions (disney-data, claude-progress, tasks)
   .claude/hooks/               - Safety hooks (submit gate, context injection, stop gate)
-  src/disney_cli.py            - Main CLI executable (~1500 lines)
-  src/test_plan_route_edge_cases.py - Edge-case test suite (105 tests)
+  src/disney_cli.py            - Main CLI executable (~1392 lines)
+  src/test_plan_route_edge_cases.py - Edge-case test suite (100 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
-  tasks.json                   - Task tracker (21 tasks, all functional)
+  tasks.json                   - Task tracker (23 tasks: 22 functional, 1 planned)
   claude-progress.txt          - This file
 
 ### Tasks Reference (auto-generated from tasks.json)
@@ -54,21 +66,22 @@ Task 18: [functional] "Allow for DCA trip planning" - PASSES
 Task 19: [functional] "Schedule date filter" - PASSES
 Task 20: [functional] "Inline input validation for plan-route" - PASSES
 Task 21: [functional] "Prioritize must-rides at top of route" - PASSES
+Task 22: [planned] "Reformat Mickey Ears ASCII logo"
+Task 23: [functional] "Consolidate hours and schedule commands" - PASSES
 
 ### Key Technical Notes
 - APIs: no auth, ~5 min update frequency
 - Python stdlib only, no pip dependencies
 - Route planner uses two-phase greedy nearest-neighbor:
-  Phase 1 schedules must-rides first (minimizing walk+wait among must-rides only),
-  Phase 2 fills remaining time with non-must-rides (same greedy algorithm)
+  Phase 1 schedules must-rides first, Phase 2 fills with non-must-rides
 - _greedy_schedule() is the shared helper used by both phases
-- Substituted rides (for closed must-rides) are marked must_ride=True so they
-  also appear in the priority phase
 - Zone-based walking times (not per-ride matrix) for maintainability
 - Unknown rides from API get defaults: 3 min duration, "small" tier, "unknown" zone
 - validate_plan_inputs() checks park, time, duration, must-rides offline
 - Interactive plan-route validates each input inline as entered
-- --validate CLI flag still works for non-interactive batch validation
+- 'hours' command consolidated into 'schedule' (Task 23): schedule with no date
+  defaults to today, producing equivalent output. Park hours in plan-route
+  itinerary now derived via _extract_park_hours_from_schedule()
 
 ### Suggested Future Tasks
 - Historical wait time tracking: periodic data collection + trend analysis
