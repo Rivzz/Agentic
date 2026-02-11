@@ -1,0 +1,22 @@
+{
+  "id": 29,
+  "category": "functional",
+  "description": "Add physical road-based pathfinding for route map polylines. Lines between rides follow actual Disneyland walkways instead of cutting through buildings. Uses embedded waypoint graph and A* pathfinding, stdlib only.",
+  "steps": [
+    "Define WALKWAY_GRAPH data structure mapping named waypoint nodes to GPS coordinates and adjacency lists for both Disneyland and DCA parks",
+    "Populate WALKWAY_GRAPH with waypoint nodes at major intersections, pathway bends, and key junctions covering all ride locations in both parks",
+    "Map each ride in RIDE_GPS to its nearest walkway node via RIDE_TO_NODE lookup dict",
+    "Implement _astar_path(graph, start_node, end_node) using A* with haversine heuristic to find shortest walkable path between two nodes",
+    "Implement _get_walk_path(from_ride, to_ride, park) that returns a list of GPS coordinates tracing the walkway path between two rides",
+    "Update generate_route_map() to use _get_walk_path() for polyline coords instead of straight point-to-point lines",
+    "Update generate_multi_route_map() to use _get_walk_path() for walk-type polyline coords",
+    "Add fallback: if pathfinding fails (missing nodes), fall back to direct straight line between rides",
+    "Add unit tests: _astar_path returns valid path between known nodes",
+    "Add unit tests: _get_walk_path returns multi-point coords for rides in different zones",
+    "Add unit tests: polylines in generated HTML contain intermediate waypoints (not just 2-point lines)",
+    "Add unit tests: fallback to straight line when ride has no node mapping",
+    "Mirror all changes to init.sh embedded Python source",
+    "Run full test suite and verify all tests pass"
+  ],
+  "passes": true
+}

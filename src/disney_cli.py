@@ -249,6 +249,428 @@ PARK_ENTRANCE_GPS = {
     "dca": (33.8085, -117.9187),
 }
 
+# ---------------------------------------------------------------------------
+# Walkway graph for road-based pathfinding on route maps
+# ---------------------------------------------------------------------------
+# Each park has a dict of named waypoint nodes with GPS coords, plus an
+# adjacency list (edges). Rides map to their nearest walkway node so A*
+# can find a path that follows actual park roads instead of cutting through
+# buildings, fountains, or landscaping.
+#
+# Node naming convention: "{zone_abbreviation}_{landmark}" e.g. "ms_hub"
+# means Main Street hub intersection.
+
+WALKWAY_NODES = {
+    "disneyland": {
+        # -- Main Street --
+        "entrance":         (33.8104, -117.9190),
+        "ms_mid":           (33.8108, -117.9190),
+        "ms_hub":           (33.8116, -117.9190),
+        # -- Hub spokes --
+        "hub_west":         (33.8116, -117.9197),
+        "hub_east":         (33.8116, -117.9182),
+        "hub_north":        (33.8120, -117.9190),
+        # -- Adventureland --
+        "adv_entrance":     (33.8113, -117.9197),
+        "adv_junction":     (33.8110, -117.9202),
+        "adv_jungle":       (33.8109, -117.9198),
+        "adv_indy":         (33.8114, -117.9209),
+        # -- New Orleans Square --
+        "nos_entrance":     (33.8114, -117.9208),
+        "nos_pirates":      (33.8113, -117.9210),
+        "nos_mansion":      (33.8118, -117.9215),
+        "nos_bend":         (33.8116, -117.9218),
+        # -- Critter Country --
+        "cc_entrance":      (33.8119, -117.9220),
+        "cc_tianas":        (33.8121, -117.9225),
+        # -- Frontierland --
+        "fl_entrance":      (33.8120, -117.9197),
+        "fl_path":          (33.8123, -117.9203),
+        "fl_thunder":       (33.8127, -117.9221),
+        "fl_bend":          (33.8125, -117.9212),
+        # -- Galaxy's Edge --
+        "ge_entrance":      (33.8130, -117.9225),
+        "ge_path":          (33.8133, -117.9227),
+        "ge_falcon":        (33.8134, -117.9229),
+        "ge_rise":          (33.8137, -117.9224),
+        # -- Fantasyland --
+        "fan_entrance":     (33.8122, -117.9190),
+        "fan_castle":       (33.8124, -117.9190),
+        "fan_west":         (33.8128, -117.9196),
+        "fan_center":       (33.8130, -117.9190),
+        "fan_east":         (33.8128, -117.9183),
+        "fan_north":        (33.8135, -117.9190),
+        "fan_nw":           (33.8134, -117.9196),
+        "fan_alice_area":   (33.8131, -117.9186),
+        "fan_teacups":      (33.8130, -117.9182),
+        "fan_storybook":    (33.8136, -117.9179),
+        "fan_small_world":  (33.8141, -117.9183),
+        "fan_dumbo":        (33.8136, -117.9191),
+        # -- Toontown --
+        "tt_entrance":      (33.8143, -117.9183),
+        "tt_main":          (33.8145, -117.9180),
+        "tt_gadget":        (33.8148, -117.9185),
+        "tt_roger":         (33.8147, -117.9180),
+        "tt_mickey_rail":   (33.8145, -117.9177),
+        # -- Tomorrowland --
+        "tom_entrance":     (33.8116, -117.9178),
+        "tom_path":         (33.8115, -117.9174),
+        "tom_astro":        (33.8112, -117.9168),
+        "tom_buzz":         (33.8117, -117.9172),
+        "tom_space":        (33.8113, -117.9176),
+        "tom_star_tours":   (33.8118, -117.9166),
+        "tom_autopia":      (33.8122, -117.9163),
+        "tom_nemo":         (33.8127, -117.9170),
+        "tom_north":        (33.8124, -117.9174),
+        "tom_matterhorn":   (33.8128, -117.9179),
+    },
+    "dca": {
+        # -- Buena Vista Street --
+        "entrance":         (33.8085, -117.9187),
+        "bvs_mid":          (33.8081, -117.9188),
+        "bvs_plaza":        (33.8077, -117.9189),
+        # -- Hollywood Land --
+        "hl_entrance":      (33.8076, -117.9183),
+        "hl_monsters":      (33.8076, -117.9181),
+        # -- Avengers Campus --
+        "ac_entrance":      (33.8070, -117.9179),
+        "ac_guardians":     (33.8068, -117.9174),
+        "ac_webslingers":   (33.8062, -117.9181),
+        "ac_path":          (33.8065, -117.9178),
+        # -- Main crossroads / Pacific Wharf area --
+        "pw_junction":      (33.8074, -117.9193),
+        "pw_path":          (33.8072, -117.9197),
+        "pw_south":         (33.8068, -117.9200),
+        # -- Grizzly Peak --
+        "gp_entrance":      (33.8076, -117.9198),
+        "gp_soarin":        (33.8082, -117.9199),
+        "gp_river":         (33.8074, -117.9201),
+        # -- Cars Land --
+        "cl_entrance":      (33.8062, -117.9195),
+        "cl_main":          (33.8058, -117.9194),
+        "cl_radiator":      (33.8055, -117.9197),
+        "cl_mater":         (33.8050, -117.9193),
+        "cl_luigi":         (33.8052, -117.9190),
+        # -- Paradise Gardens / Pixar Pier --
+        "pg_entrance":      (33.8066, -117.9208),
+        "pg_path":          (33.8063, -117.9212),
+        "pg_goofys":        (33.8062, -117.9214),
+        "pg_mermaid":       (33.8063, -117.9218),
+        "pg_silly":         (33.8060, -117.9210),
+        "pp_entrance":      (33.8050, -117.9212),
+        "pp_incredi":       (33.8045, -117.9215),
+        "pp_toystory":      (33.8046, -117.9208),
+        "pp_inside_out":    (33.8043, -117.9213),
+        "pp_jellyfish":     (33.8048, -117.9217),
+        "pp_pal_a_round":   (33.8042, -117.9211),
+        "pp_golden":        (33.8057, -117.9213),
+    },
+}
+
+WALKWAY_EDGES = {
+    "disneyland": [
+        # Main Street corridor
+        ("entrance", "ms_mid"),
+        ("ms_mid", "ms_hub"),
+        # Hub connections (central plaza)
+        ("ms_hub", "hub_west"),
+        ("ms_hub", "hub_east"),
+        ("ms_hub", "hub_north"),
+        ("hub_west", "hub_north"),
+        ("hub_east", "hub_north"),
+        # Hub to Adventureland
+        ("hub_west", "adv_entrance"),
+        ("adv_entrance", "adv_junction"),
+        ("adv_junction", "adv_jungle"),
+        ("adv_junction", "adv_indy"),
+        # Adventureland to New Orleans Square
+        ("adv_indy", "nos_entrance"),
+        ("nos_entrance", "nos_pirates"),
+        ("nos_pirates", "nos_mansion"),
+        ("nos_entrance", "nos_bend"),
+        ("nos_bend", "nos_mansion"),
+        # New Orleans to Critter Country
+        ("nos_mansion", "cc_entrance"),
+        ("nos_bend", "cc_entrance"),
+        ("cc_entrance", "cc_tianas"),
+        # Hub to Frontierland
+        ("hub_west", "fl_entrance"),
+        ("hub_north", "fl_entrance"),
+        ("fl_entrance", "fl_path"),
+        ("fl_path", "fl_bend"),
+        ("fl_bend", "fl_thunder"),
+        # Frontierland to Galaxy's Edge
+        ("fl_thunder", "ge_entrance"),
+        ("ge_entrance", "ge_path"),
+        ("ge_path", "ge_falcon"),
+        ("ge_path", "ge_rise"),
+        # Critter Country to Galaxy's Edge (back path)
+        ("cc_tianas", "ge_entrance"),
+        # Hub to Fantasyland (through castle)
+        ("hub_north", "fan_entrance"),
+        ("fan_entrance", "fan_castle"),
+        ("fan_castle", "fan_center"),
+        ("fan_castle", "fan_west"),
+        ("fan_castle", "fan_east"),
+        # Fantasyland internal paths
+        ("fan_west", "fan_center"),
+        ("fan_west", "fan_nw"),
+        ("fan_center", "fan_east"),
+        ("fan_center", "fan_north"),
+        ("fan_center", "fan_dumbo"),
+        ("fan_east", "fan_alice_area"),
+        ("fan_east", "fan_teacups"),
+        ("fan_alice_area", "fan_teacups"),
+        ("fan_north", "fan_nw"),
+        ("fan_north", "fan_dumbo"),
+        ("fan_north", "fan_storybook"),
+        ("fan_north", "fan_small_world"),
+        ("fan_storybook", "fan_small_world"),
+        # Fantasyland to Frontierland connection
+        ("fan_west", "fl_path"),
+        ("fan_nw", "fl_bend"),
+        # Fantasyland to Toontown
+        ("fan_small_world", "tt_entrance"),
+        ("tt_entrance", "tt_main"),
+        ("tt_main", "tt_gadget"),
+        ("tt_main", "tt_roger"),
+        ("tt_main", "tt_mickey_rail"),
+        ("tt_gadget", "tt_roger"),
+        # Hub to Tomorrowland
+        ("hub_east", "tom_entrance"),
+        ("tom_entrance", "tom_path"),
+        ("tom_path", "tom_astro"),
+        ("tom_path", "tom_buzz"),
+        ("tom_path", "tom_space"),
+        ("tom_buzz", "tom_space"),
+        ("tom_buzz", "tom_star_tours"),
+        ("tom_star_tours", "tom_autopia"),
+        ("tom_autopia", "tom_nemo"),
+        ("tom_nemo", "tom_north"),
+        ("tom_north", "tom_matterhorn"),
+        # Tomorrowland to Fantasyland connection
+        ("tom_matterhorn", "fan_east"),
+        ("tom_north", "fan_east"),
+        # Teacups area to Matterhorn corridor
+        ("fan_teacups", "tom_matterhorn"),
+        ("fan_storybook", "tt_entrance"),
+    ],
+    "dca": [
+        # Buena Vista Street
+        ("entrance", "bvs_mid"),
+        ("bvs_mid", "bvs_plaza"),
+        # Plaza to Hollywood Land
+        ("bvs_plaza", "hl_entrance"),
+        ("hl_entrance", "hl_monsters"),
+        # Hollywood Land to Avengers Campus
+        ("hl_entrance", "ac_entrance"),
+        ("ac_entrance", "ac_path"),
+        ("ac_path", "ac_guardians"),
+        ("ac_path", "ac_webslingers"),
+        # Plaza to Pacific Wharf / main crossroads
+        ("bvs_plaza", "pw_junction"),
+        ("pw_junction", "pw_path"),
+        ("pw_path", "pw_south"),
+        # Pacific Wharf to Grizzly Peak
+        ("pw_junction", "gp_entrance"),
+        ("gp_entrance", "gp_soarin"),
+        ("gp_entrance", "gp_river"),
+        # Pacific Wharf to Cars Land
+        ("pw_south", "cl_entrance"),
+        ("cl_entrance", "cl_main"),
+        ("cl_main", "cl_radiator"),
+        ("cl_main", "cl_mater"),
+        ("cl_main", "cl_luigi"),
+        ("cl_mater", "cl_luigi"),
+        # Avengers Campus to Cars Land back path
+        ("ac_webslingers", "cl_entrance"),
+        # Pacific Wharf to Paradise Gardens
+        ("pw_south", "pg_entrance"),
+        ("pg_entrance", "pg_path"),
+        ("pg_path", "pg_goofys"),
+        ("pg_path", "pg_silly"),
+        ("pg_goofys", "pg_mermaid"),
+        ("pg_goofys", "pp_golden"),
+        ("pg_silly", "pp_golden"),
+        # Paradise Gardens to Pixar Pier
+        ("pp_golden", "pp_entrance"),
+        ("pp_entrance", "pp_toystory"),
+        ("pp_entrance", "pp_incredi"),
+        ("pp_entrance", "pp_jellyfish"),
+        ("pp_incredi", "pp_inside_out"),
+        ("pp_incredi", "pp_pal_a_round"),
+        ("pp_inside_out", "pp_pal_a_round"),
+        ("pp_jellyfish", "pp_incredi"),
+        # Grizzly Peak to Paradise Gardens connection
+        ("gp_river", "pg_entrance"),
+        # Mermaid area
+        ("pg_mermaid", "pp_jellyfish"),
+    ],
+}
+
+# Maps each ride name to its nearest walkway node
+RIDE_TO_NODE = {
+    "disneyland": {
+        "Space Mountain": "tom_space",
+        "Matterhorn Bobsleds": "tom_matterhorn",
+        "Indiana Jones Adventure": "adv_indy",
+        "Pirates of the Caribbean": "nos_pirates",
+        "Haunted Mansion": "nos_mansion",
+        "Tiana's Bayou Adventure": "cc_tianas",
+        "Big Thunder Mountain Railroad": "fl_thunder",
+        "Star Wars: Rise of the Resistance": "ge_rise",
+        "Millennium Falcon: Smugglers Run": "ge_falcon",
+        "It's a Small World": "fan_small_world",
+        "Peter Pan's Flight": "fan_west",
+        "Mr. Toad's Wild Ride": "fan_west",
+        "Alice in Wonderland": "fan_alice_area",
+        "Buzz Lightyear Astro Blasters": "tom_buzz",
+        "Astro Orbitor": "tom_astro",
+        "Autopia": "tom_autopia",
+        "Finding Nemo Submarine Voyage": "tom_nemo",
+        "Jungle Cruise": "adv_jungle",
+        "Gadget's Go Coaster": "tt_gadget",
+        "Roger Rabbit's Car Toon Spin": "tt_roger",
+        "Snow White's Enchanted Wish": "fan_west",
+        "Pinocchio's Daring Journey": "fan_west",
+        "Dumbo the Flying Elephant": "fan_dumbo",
+        "Mad Tea Party": "fan_teacups",
+        "Casey Jr. Circus Train": "fan_storybook",
+        "Star Tours - The Adventures Continue": "tom_star_tours",
+        "Mickey & Minnie's Runaway Railway": "tt_mickey_rail",
+    },
+    "dca": {
+        "Guardians of the Galaxy - Mission: BREAKOUT!": "ac_guardians",
+        "WEB SLINGERS: A Spider-Man Adventure": "ac_webslingers",
+        "Radiator Springs Racers": "cl_radiator",
+        "Incredicoaster": "pp_incredi",
+        "Grizzly River Run": "gp_river",
+        "Soarin' Around the World": "gp_soarin",
+        "Monsters, Inc. Mike & Sulley to the Rescue!": "hl_monsters",
+        "Mater's Junkyard Jamboree": "cl_mater",
+        "Luigi's Rollickin' Roadsters": "cl_luigi",
+        "Toy Story Midway Mania!": "pp_toystory",
+        "Inside Out Emotional Whirlwind": "pp_inside_out",
+        "Goofy's Sky School": "pg_goofys",
+        "Silly Symphony Swings": "pg_silly",
+        "Golden Zephyr": "pp_golden",
+        "Jumpin' Jellyfish": "pp_jellyfish",
+        "The Little Mermaid - Ariel's Undersea Adventure": "pg_mermaid",
+        "Pixar Pal-A-Round": "pp_pal_a_round",
+    },
+}
+
+# Entrance node name (must exist in WALKWAY_NODES)
+ENTRANCE_NODE = "entrance"
+
+
+def _haversine(lat1, lng1, lat2, lng2):
+    """Haversine distance in meters between two GPS points."""
+    import math
+    R = 6371000  # Earth radius in meters
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlam = math.radians(lng2 - lng1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2) ** 2
+    return 2 * R * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def _build_adjacency(park):
+    """Build adjacency dict from WALKWAY_EDGES for the given park."""
+    nodes = WALKWAY_NODES.get(park, {})
+    edges = WALKWAY_EDGES.get(park, [])
+    adj = {n: [] for n in nodes}
+    for a, b in edges:
+        if a in nodes and b in nodes:
+            dist = _haversine(nodes[a][0], nodes[a][1], nodes[b][0], nodes[b][1])
+            adj[a].append((b, dist))
+            adj[b].append((a, dist))
+    return adj
+
+
+def _astar_path(park, start_node, end_node):
+    """A* pathfinding on the walkway graph. Returns list of node names or None."""
+    import heapq
+    nodes = WALKWAY_NODES.get(park, {})
+    if start_node not in nodes or end_node not in nodes:
+        return None
+    if start_node == end_node:
+        return [start_node]
+
+    adj = _build_adjacency(park)
+    goal_lat, goal_lng = nodes[end_node]
+
+    # Priority queue: (f_score, counter, node)
+    counter = 0
+    open_set = [(0, counter, start_node)]
+    came_from = {}
+    g_score = {start_node: 0}
+
+    while open_set:
+        _, _, current = heapq.heappop(open_set)
+        if current == end_node:
+            # Reconstruct path
+            path = [current]
+            while current in came_from:
+                current = came_from[current]
+                path.append(current)
+            path.reverse()
+            return path
+
+        for neighbor, dist in adj.get(current, []):
+            tentative_g = g_score[current] + dist
+            if tentative_g < g_score.get(neighbor, float("inf")):
+                came_from[neighbor] = current
+                g_score[neighbor] = tentative_g
+                nlat, nlng = nodes[neighbor]
+                h = _haversine(nlat, nlng, goal_lat, goal_lng)
+                f = tentative_g + h
+                counter += 1
+                heapq.heappush(open_set, (f, counter, neighbor))
+
+    return None  # No path found
+
+
+def _get_walk_path(from_ride, to_ride, park):
+    """Return list of (lat, lng) coords tracing the walkway between two rides.
+
+    Falls back to a straight line if either ride lacks a node mapping or if
+    A* finds no path.
+    """
+    park_key = "disneyland" if park in ("disneyland", "dl") else park
+    ride_nodes = RIDE_TO_NODE.get(park_key, {})
+    nodes = WALKWAY_NODES.get(park_key, {})
+
+    start_node = ride_nodes.get(from_ride)
+    end_node = ride_nodes.get(to_ride)
+
+    if not start_node or not end_node:
+        return None  # Caller will fall back to straight line
+
+    path = _astar_path(park_key, start_node, end_node)
+    if not path:
+        return None
+
+    return [nodes[n] for n in path]
+
+
+def _get_walk_path_from_entrance(to_ride, park):
+    """Return walkway coords from the park entrance to a ride."""
+    park_key = "disneyland" if park in ("disneyland", "dl") else park
+    ride_nodes = RIDE_TO_NODE.get(park_key, {})
+    nodes = WALKWAY_NODES.get(park_key, {})
+
+    end_node = ride_nodes.get(to_ride)
+    if not end_node:
+        return None
+
+    path = _astar_path(park_key, ENTRANCE_NODE, end_node)
+    if not path:
+        return None
+
+    return [nodes[n] for n in path]
+
+
 # Walking time in minutes between Disneyland and DCA entrances (through esplanade)
 CROSS_PARK_WALK_TIME = 10
 
@@ -1889,15 +2311,33 @@ def generate_route_map(result, output_dir=None):
         })
         coords_list.insert(0, entrance_gps)
 
-    # Build polylines between consecutive stops
+    # Build polylines between consecutive stops using walkway pathfinding
     polylines = []
+    ride_names = ["_entrance_"] + [s["name"] for s in stops if _get_ride_gps(s["name"], park_key)]
     for i in range(len(coords_list) - 1):
         color = _MAP_COLORS[i % len(_MAP_COLORS)]
-        polylines.append({
-            "coords": [coords_list[i], coords_list[i + 1]],
-            "color": color,
-            "weight": 3,
-        })
+        # Try walkway pathfinding for road-following lines
+        walk_coords = None
+        if i == 0 and entrance_gps:
+            # Entrance to first ride
+            if len(ride_names) > 1:
+                walk_coords = _get_walk_path_from_entrance(ride_names[1], park_key)
+        elif i > 0 and i < len(ride_names) - 1:
+            walk_coords = _get_walk_path(ride_names[i], ride_names[i + 1], park_key)
+
+        if walk_coords and len(walk_coords) >= 2:
+            polylines.append({
+                "coords": walk_coords,
+                "color": color,
+                "weight": 3,
+            })
+        else:
+            # Fallback: straight line between the two points
+            polylines.append({
+                "coords": [coords_list[i], coords_list[i + 1]],
+                "color": color,
+                "weight": 3,
+            })
 
     # Center on park
     center = entrance_gps if entrance_gps else (coords_list[0] if coords_list else (33.8121, -117.9190))
@@ -1948,6 +2388,9 @@ def generate_multi_route_map(result, output_dir=None):
 
     current_park = None
     prev_coord = None
+    prev_ride_name = None
+    prev_ride_park = None
+    first_park_entrance_drawn = False
 
     # Initialize prev_coord to first park entrance so entrance-to-first-ride
     # line is drawn (matches single-park map behavior)
@@ -1965,8 +2408,10 @@ def generate_multi_route_map(result, output_dir=None):
             from_gps = PARK_ENTRANCE_GPS.get(from_pk)
             to_gps = PARK_ENTRANCE_GPS.get(to_pk)
             if from_gps and to_gps:
-                coords_list.append(("hop", from_gps, to_gps))
+                coords_list.append(("hop", from_gps, to_gps, None, None, None))
             prev_coord = to_gps
+            prev_ride_name = None
+            prev_ride_park = to_pk
             current_park = stop["to_park"]
             continue
 
@@ -2002,14 +2447,25 @@ def generate_multi_route_map(result, output_dir=None):
             "legend": f"{stop['stop']}. {stop['name']} ({pk_name}){tag}",
         })
 
-        # Draw walking line from previous stop
+        # Draw walking line from previous stop or from entrance
         if prev_coord:
-            coords_list.append(("walk", prev_coord, (lat, lng), color))
+            coords_list.append(("walk", prev_coord, (lat, lng), color,
+                                prev_ride_name, stop["name"], pk_key,
+                                prev_ride_park))
+        elif not first_park_entrance_drawn:
+            # First ride of first park — draw from entrance
+            entrance_gps = PARK_ENTRANCE_GPS.get(pk_key)
+            if entrance_gps:
+                coords_list.append(("walk", entrance_gps, (lat, lng), color,
+                                    None, stop["name"], pk_key, pk_key))
+            first_park_entrance_drawn = True
 
         prev_coord = (lat, lng)
+        prev_ride_name = stop["name"]
+        prev_ride_park = pk_key
         current_park = ride_park
 
-    # Build polylines
+    # Build polylines with walkway pathfinding
     polylines = []
     for entry in coords_list:
         if entry[0] == "hop":
@@ -2020,11 +2476,28 @@ def generate_multi_route_map(result, output_dir=None):
                 "dash": "10, 8",
             })
         elif entry[0] == "walk":
-            polylines.append({
-                "coords": [entry[1], entry[2]],
-                "color": entry[3],
-                "weight": 3,
-            })
+            from_coord, to_coord, color = entry[1], entry[2], entry[3]
+            from_ride, to_ride, to_park = entry[4], entry[5], entry[6]
+            from_park = entry[7]
+            walk_coords = None
+            if from_ride and to_ride and from_park == to_park:
+                # Both rides in same park — use walkway pathfinding
+                walk_coords = _get_walk_path(from_ride, to_ride, to_park)
+            elif from_ride is None and to_ride:
+                # Coming from entrance (after park hop) — use entrance path
+                walk_coords = _get_walk_path_from_entrance(to_ride, to_park)
+            if walk_coords and len(walk_coords) >= 2:
+                polylines.append({
+                    "coords": walk_coords,
+                    "color": color,
+                    "weight": 3,
+                })
+            else:
+                polylines.append({
+                    "coords": [from_coord, to_coord],
+                    "color": color,
+                    "weight": 3,
+                })
 
     # Center between parks
     all_lats = [m["lat"] for m in markers]
