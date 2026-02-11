@@ -14,6 +14,7 @@ Safety: max 2 blocks per turn to prevent infinite loops.
 import json
 import os
 import sys
+import threading
 
 
 def main() -> None:
@@ -86,6 +87,9 @@ def main() -> None:
     else:
         # Turn is clean — reset counter
         _safe_remove(counter_file)
+        # Play notification sound if a task was just completed
+        if tasks_updated and _any_task_completed(tasks_dir, prompt_time):
+            _play_ping()
 
     sys.exit(0)
 
@@ -102,6 +106,41 @@ def _dir_modified_after(dirpath: str, timestamp: float) -> bool:
     except OSError:
         pass
     return False
+
+
+def _any_task_completed(tasks_dir: str, timestamp: float) -> bool:
+    """Return True if any task file modified after *timestamp* has passes=true."""
+    try:
+        for entry in os.listdir(tasks_dir):
+            if not entry.endswith(".json"):
+                continue
+            fpath = os.path.join(tasks_dir, entry)
+            if not os.path.isfile(fpath) or os.path.getmtime(fpath) <= timestamp:
+                continue
+            try:
+                with open(fpath, "r") as f:
+                    task = json.load(f)
+                if task.get("passes") is True and task.get("category") == "functional":
+                    return True
+            except (json.JSONDecodeError, OSError):
+                continue
+    except OSError:
+        pass
+    return False
+
+
+def _play_ping() -> None:
+    """Play a short notification beep on Windows (non-blocking)."""
+    def _beep():
+        try:
+            import winsound
+            # Three ascending tones: task-complete jingle
+            winsound.Beep(800, 150)
+            winsound.Beep(1000, 150)
+            winsound.Beep(1200, 300)
+        except Exception:
+            pass
+    threading.Thread(target=_beep, daemon=True).start()
 
 
 def _safe_remove(path: str) -> None:
