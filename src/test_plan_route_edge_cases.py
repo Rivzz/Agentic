@@ -2956,6 +2956,26 @@ class TestRouteMapVisualization(unittest.TestCase):
         self.assertIn("L.marker", html)
         self.assertIn("entrance-icon", html)
 
+    def test_map16_multi_park_entrance_to_first_ride_line(self):
+        """MAP-16: Multi-park map draws a polyline from first park entrance to first ride."""
+        result = self._make_multi_park_result()
+        path = disney_cli.generate_multi_route_map(result, output_dir=self.tmpdir)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        # The first park is Disneyland, entrance at (33.8104, -117.919)
+        entrance = disney_cli.PARK_ENTRANCE_GPS["disneyland"]
+        first_ride_name = list(disney_cli.PARK_RIDES["disneyland"].keys())[0]
+        first_ride_gps = disney_cli.RIDE_GPS.get("disneyland", {}).get(first_ride_name)
+        self.assertIsNotNone(first_ride_gps, f"No GPS for {first_ride_name}")
+        # Check a polyline exists that starts from entrance coords
+        entrance_str = f"[{entrance[0]}, {entrance[1]}]"
+        ride_str = f"[{first_ride_gps[0]}, {first_ride_gps[1]}]"
+        polyline_str = f"L.polyline([{entrance_str}, {ride_str}]"
+        self.assertIn(
+            polyline_str, html,
+            f"Missing entrance-to-first-ride polyline: {polyline_str}"
+        )
+
 
 # ---------------------------------------------------------------------------
 # Summary of findings (printed when running directly)

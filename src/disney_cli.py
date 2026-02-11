@@ -1949,6 +1949,14 @@ def generate_multi_route_map(result, output_dir=None):
     current_park = None
     prev_coord = None
 
+    # Initialize prev_coord to first park entrance so entrance-to-first-ride
+    # line is drawn (matches single-park map behavior)
+    if parks:
+        first_pk_key = "disneyland" if parks[0] in ("disneyland", "dl") else parks[0]
+        first_entrance = PARK_ENTRANCE_GPS.get(first_pk_key)
+        if first_entrance:
+            prev_coord = first_entrance
+
     for stop in all_stops:
         if stop.get("type") == "park_hop":
             # Draw dashed line between park entrances
