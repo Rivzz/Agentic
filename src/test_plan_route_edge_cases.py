@@ -2679,6 +2679,67 @@ class TestRouteMapVisualization(unittest.TestCase):
         self.assertIn("legend", html)
         self.assertIn("Entrance", html)
 
+    def test_map13_cleanup_no_action_under_threshold(self):
+        """MAP-13: _cleanup_route_maps does nothing when fewer than 3 files exist."""
+        import time
+        for i in range(2):
+            path = os.path.join(self.tmpdir, f"route_map_disneyland_2026010{i}_120000.html")
+            with open(path, "w") as f:
+                f.write("<html></html>")
+            time.sleep(0.05)
+        disney_cli._cleanup_route_maps(self.tmpdir)
+        remaining = [f for f in os.listdir(self.tmpdir) if f.startswith("route_map_")]
+        self.assertEqual(len(remaining), 2)
+
+    def test_map14_cleanup_removes_oldest_when_three_or_more(self):
+        """MAP-14: _cleanup_route_maps removes oldest files when 3+ exist, keeping 2."""
+        import time
+        filenames = []
+        for i in range(4):
+            name = f"route_map_disneyland_2026010{i}_12000{i}.html"
+            path = os.path.join(self.tmpdir, name)
+            with open(path, "w") as f:
+                f.write(f"<html>{i}</html>")
+            filenames.append(name)
+            time.sleep(0.05)
+        disney_cli._cleanup_route_maps(self.tmpdir)
+        remaining = sorted(os.listdir(self.tmpdir))
+        self.assertEqual(len(remaining), 2)
+        # The two newest files should remain
+        self.assertIn(filenames[-1], remaining)
+        self.assertIn(filenames[-2], remaining)
+
+    def test_map15_cleanup_integrated_with_generate(self):
+        """MAP-15: generate_route_map triggers cleanup of old map files."""
+        import time
+        for i in range(3):
+            name = f"route_map_disneyland_2026010{i}_12000{i}.html"
+            path = os.path.join(self.tmpdir, name)
+            with open(path, "w") as f:
+                f.write(f"<html>{i}</html>")
+            time.sleep(0.05)
+        result = self._make_single_park_result()
+        new_path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
+        self.assertIsNotNone(new_path)
+        remaining = [f for f in os.listdir(self.tmpdir) if f.startswith("route_map_")]
+        # 2 kept from cleanup + 1 newly generated = 3
+        self.assertLessEqual(len(remaining), 3)
+
+    def test_map16_cleanup_multi_integrated(self):
+        """MAP-16: generate_multi_route_map triggers cleanup of old map files."""
+        import time
+        for i in range(3):
+            name = f"route_map_multi_2026010{i}_12000{i}.html"
+            path = os.path.join(self.tmpdir, name)
+            with open(path, "w") as f:
+                f.write(f"<html>{i}</html>")
+            time.sleep(0.05)
+        result = self._make_multi_park_result()
+        new_path = disney_cli.generate_multi_route_map(result, output_dir=self.tmpdir)
+        self.assertIsNotNone(new_path)
+        remaining = [f for f in os.listdir(self.tmpdir) if f.startswith("route_map_")]
+        self.assertLessEqual(len(remaining), 3)
+
 
 # ---------------------------------------------------------------------------
 # Summary of findings (printed when running directly)

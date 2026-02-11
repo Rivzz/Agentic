@@ -1,0 +1,14 @@
+{
+  "id": 26,
+  "category": "functional",
+  "description": "Auto-cleanup old route map files: when generating a new route map, delete oldest files if 3 or more route_map_* files exist in data/, keeping only the 2 most recent before writing the new one",
+  "steps": [
+    "Add _cleanup_route_maps(output_dir) helper that lists route_map_*.html files in the directory, and if 3 or more exist, deletes the oldest ones keeping only the 2 most recent",
+    "Call _cleanup_route_maps() in generate_route_map() before writing the new file",
+    "Call _cleanup_route_maps() in generate_multi_route_map() before writing the new file",
+    "Add unit tests for the cleanup logic: no cleanup when <3 files, cleanup when >=3 files, correct oldest files removed",
+    "Mirror all changes to init.sh embedded Python source",
+    "Run full test suite and verify all tests pass"
+  ],
+  "passes": true
+}
