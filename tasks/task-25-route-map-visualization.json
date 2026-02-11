@@ -1,0 +1,22 @@
+{
+  "id": 25,
+  "category": "functional",
+  "description": "Route map visualization - Generate a local interactive HTML map (Leaflet/OpenStreetMap) showing the planned route with ride markers, walking arrows, and labels. After plan-route or plan-route-multi completes, output the HTML file path so the user can open it in a browser. Embed GPS coordinates for all Disneyland and DCA rides as static data. Use multiple colors for route segments and clear labels for each ride.",
+  "steps": [
+    "Add RIDE_GPS dict to disney_cli.py mapping every ride in PARK_RIDES to its (lat, lng) GPS coordinates for both Disneyland and DCA parks",
+    "Add generate_route_map() function that takes an itinerary result (single-park) and generates a Leaflet HTML file with: numbered markers at each ride location, polyline arrows between consecutive stops with distinct colors, popup labels showing ride name and stop number, and a legend",
+    "Add generate_multi_route_map() function that takes a multi-park itinerary result and generates a Leaflet HTML file with: markers for both parks, a dashed line for the park-hop transition, per-park colored route segments, and labels",
+    "Integrate map generation into plan_route() output path: after format_itinerary is printed, call generate_route_map() and print the file path to the user",
+    "Integrate map generation into plan_route_multi() output path: after format_multi_itinerary is printed, call generate_multi_route_map() and print the file path to the user",
+    "Integrate map generation into interactive menu for both plan-route (option 7) and plan-route-multi (option 8) result display",
+    "Integrate map generation into CLI command mode for both plan-route and plan-route-multi result display",
+    "Add unit tests: generate_route_map produces valid HTML with expected Leaflet elements and correct number of markers",
+    "Add unit tests: generate_multi_route_map produces valid HTML with park-hop transition line and markers from both parks",
+    "Add unit tests: RIDE_GPS contains coordinates for every ride in PARK_RIDES",
+    "Add unit tests: map file is written to expected output path",
+    "Mirror all changes into the init.sh embedded Python source at .claude/scripts/init.sh",
+    "Validate: Python syntax check passes on src/disney_cli.py",
+    "Validate: python -m pytest src/test_plan_route_edge_cases.py -v passes with all existing and new tests"
+  ],
+  "passes": true
+}

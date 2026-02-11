@@ -218,6 +218,64 @@ PARK_RIDES = {
 
 PARK_ENTRANCE = {"disneyland": "main_street", "dl": "main_street", "dca": "buena_vista_street"}
 
+# GPS coordinates for ride locations (lat, lng) — used for map visualization
+RIDE_GPS = {
+    "disneyland": {
+        "Space Mountain": (33.8113, -117.9176),
+        "Matterhorn Bobsleds": (33.8128, -117.9183),
+        "Indiana Jones Adventure": (33.8114, -117.9209),
+        "Pirates of the Caribbean": (33.8113, -117.9210),
+        "Haunted Mansion": (33.8118, -117.9215),
+        "Tiana's Bayou Adventure": (33.8121, -117.9225),
+        "Big Thunder Mountain Railroad": (33.8127, -117.9221),
+        "Star Wars: Rise of the Resistance": (33.8137, -117.9224),
+        "Millennium Falcon: Smugglers Run": (33.8134, -117.9229),
+        "It's a Small World": (33.8141, -117.9183),
+        "Peter Pan's Flight": (33.8133, -117.9189),
+        "Mr. Toad's Wild Ride": (33.8132, -117.9193),
+        "Alice in Wonderland": (33.8131, -117.9186),
+        "Buzz Lightyear Astro Blasters": (33.8117, -117.9172),
+        "Astro Orbitor": (33.8112, -117.9168),
+        "Autopia": (33.8122, -117.9163),
+        "Finding Nemo Submarine Voyage": (33.8127, -117.9170),
+        "Jungle Cruise": (33.8109, -117.9198),
+        "Gadget's Go Coaster": (33.8148, -117.9185),
+        "Roger Rabbit's Car Toon Spin": (33.8147, -117.9180),
+        "Snow White's Enchanted Wish": (33.8131, -117.9195),
+        "Pinocchio's Daring Journey": (33.8132, -117.9197),
+        "Dumbo the Flying Elephant": (33.8136, -117.9191),
+        "Mad Tea Party": (33.8130, -117.9182),
+        "Casey Jr. Circus Train": (33.8136, -117.9179),
+        "Star Tours - The Adventures Continue": (33.8118, -117.9166),
+        "Mickey & Minnie's Runaway Railway": (33.8145, -117.9177),
+    },
+    "dca": {
+        "Guardians of the Galaxy - Mission: BREAKOUT!": (33.8068, -117.9174),
+        "WEB SLINGERS: A Spider-Man Adventure": (33.8062, -117.9181),
+        "Radiator Springs Racers": (33.8055, -117.9197),
+        "Incredicoaster": (33.8045, -117.9215),
+        "Grizzly River Run": (33.8074, -117.9201),
+        "Soarin' Around the World": (33.8082, -117.9199),
+        "Monsters, Inc. Mike & Sulley to the Rescue!": (33.8076, -117.9181),
+        "Mater's Junkyard Jamboree": (33.8050, -117.9193),
+        "Luigi's Rollickin' Roadsters": (33.8052, -117.9190),
+        "Toy Story Midway Mania!": (33.8046, -117.9208),
+        "Inside Out Emotional Whirlwind": (33.8043, -117.9213),
+        "Goofy's Sky School": (33.8062, -117.9214),
+        "Silly Symphony Swings": (33.8060, -117.9210),
+        "Golden Zephyr": (33.8057, -117.9213),
+        "Jumpin' Jellyfish": (33.8048, -117.9217),
+        "The Little Mermaid - Ariel's Undersea Adventure": (33.8063, -117.9218),
+        "Pixar Pal-A-Round": (33.8042, -117.9211),
+    },
+}
+
+# Park entrance GPS coordinates for map centering and route start
+PARK_ENTRANCE_GPS = {
+    "disneyland": (33.8104, -117.9190),
+    "dca": (33.8085, -117.9187),
+}
+
 # Walking time in minutes between Disneyland and DCA entrances (through esplanade)
 CROSS_PARK_WALK_TIME = 10
 
@@ -1589,6 +1647,339 @@ def format_multi_itinerary(result):
     return "\n".join(lines)
 
 # ---------------------------------------------------------------------------
+# Route map visualization (Leaflet / OpenStreetMap)
+# ---------------------------------------------------------------------------
+# Color palette for route segments — visually distinct, high-contrast
+_MAP_COLORS = [
+    "#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4",
+    "#42d4f4", "#f032e6", "#bfef45", "#fabed4", "#469990",
+    "#dcbeff", "#9A6324", "#800000", "#aaffc3", "#808000",
+    "#000075", "#a9a9a9",
+]
+
+def _get_ride_gps(ride_name, park):
+    park_key = "disneyland" if park in ("disneyland", "dl") else park
+    gps = RIDE_GPS.get(park_key, {})
+    if ride_name in gps:
+        return gps[ride_name]
+    # Case-insensitive fallback
+    for k, v in gps.items():
+        if k.lower() == ride_name.lower():
+            return v
+    return None
+
+def _build_leaflet_html(center_lat, center_lng, zoom, markers, polylines, title):
+    marker_js_parts = []
+    for m in markers:
+        color = m.get("color", "#e6194b")
+        label = m.get("label", "")
+        popup = m.get("popup", "")
+        lat, lng = m["lat"], m["lng"]
+        marker_js_parts.append(
+            f'L.circleMarker([{lat}, {lng}], '
+            f'{{radius: 10, fillColor: "{color}", color: "#333", weight: 2, '
+            f'opacity: 1, fillOpacity: 0.85}})'
+            f'.addTo(map).bindPopup("{popup}")'
+            f'.bindTooltip("{label}", {{permanent: true, direction: "top", '
+            f'className: "ride-label", offset: [0, -12]}});'
+        )
+    markers_js = "\n        ".join(marker_js_parts)
+
+    polyline_js_parts = []
+    for p in polylines:
+        coords = p["coords"]
+        color = p.get("color", "#e6194b")
+        dash = p.get("dash", "")
+        weight = p.get("weight", 3)
+        coords_str = ", ".join(f"[{lat}, {lng}]" for lat, lng in coords)
+        dash_opt = f', dashArray: "{dash}"' if dash else ""
+        polyline_js_parts.append(
+            f'L.polyline([{coords_str}], '
+            f'{{color: "{color}", weight: {weight}, opacity: 0.8{dash_opt}}})'
+            f'.addTo(map);'
+        )
+        # Add arrow decorator using a small triangle marker at the midpoint
+        if len(coords) >= 2:
+            end_lat, end_lng = coords[-1]
+            polyline_js_parts.append(
+                f'L.circleMarker([{end_lat}, {end_lng}], '
+                f'{{radius: 4, fillColor: "{color}", color: "{color}", '
+                f'weight: 1, fillOpacity: 1}}).addTo(map);'
+            )
+    polylines_js = "\n        ".join(polyline_js_parts)
+
+    # Build legend entries from markers
+    legend_items = []
+    for m in markers:
+        color = m.get("color", "#e6194b")
+        label = m.get("legend", m.get("label", ""))
+        if label:
+            legend_items.append(
+                f'<div style="margin:2px 0;">'
+                f'<span style="display:inline-block;width:12px;height:12px;'
+                f'border-radius:50%;background:{color};margin-right:6px;'
+                f'vertical-align:middle;"></span>{label}</div>'
+            )
+    legend_html = "".join(legend_items)
+
+    html = f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{title}</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        body {{ margin: 0; padding: 0; }}
+        #map {{ width: 100vw; height: 100vh; }}
+        .ride-label {{
+            background: rgba(255,255,255,0.9);
+            border: 1px solid #333;
+            border-radius: 3px;
+            padding: 2px 6px;
+            font-size: 11px;
+            font-weight: bold;
+            white-space: nowrap;
+        }}
+        .legend {{
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(255,255,255,0.92);
+            border: 2px solid #333;
+            border-radius: 6px;
+            padding: 10px 14px;
+            font-size: 12px;
+            max-height: 50vh;
+            overflow-y: auto;
+            z-index: 1000;
+        }}
+        .legend h4 {{ margin: 0 0 6px 0; font-size: 13px; }}
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div class="legend">
+        <h4>{title}</h4>
+        {legend_html}
+    </div>
+    <script>
+        var map = L.map('map').setView([{center_lat}, {center_lng}], {zoom});
+        L.tileLayer('https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+        }}).addTo(map);
+
+        {markers_js}
+
+        {polylines_js}
+    </script>
+</body>
+</html>"""
+    return html
+
+def generate_route_map(result, output_dir=None):
+    park = result.get("park", "disneyland")
+    park_key = "disneyland" if park in ("disneyland", "dl") else park
+    stops = result.get("itinerary", {}).get("stops", [])
+    if not stops:
+        return None
+
+    if output_dir is None:
+        output_dir = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data"
+        )
+    os.makedirs(output_dir, exist_ok=True)
+
+    park_name = PARK_NAMES.get(park_key, park_key)
+    markers = []
+    coords_list = []
+
+    for i, stop in enumerate(stops):
+        gps = _get_ride_gps(stop["name"], park_key)
+        if gps is None:
+            continue
+        lat, lng = gps
+        color = _MAP_COLORS[i % len(_MAP_COLORS)]
+        tag = " [MUST-RIDE]" if stop.get("is_must_ride") else ""
+        markers.append({
+            "lat": lat,
+            "lng": lng,
+            "color": color,
+            "label": f"{stop['stop']}. {stop['name']}",
+            "popup": (
+                f"<b>#{stop['stop']} {stop['name']}</b>{tag}<br>"
+                f"Walk: {stop['walk_min']}m | Wait: {stop['wait_min']}m | "
+                f"Ride: {stop['ride_min']}m<br>"
+                f"{stop['arrive_at']} - {stop['finish_at']}"
+            ),
+            "legend": f"{stop['stop']}. {stop['name']}{tag}",
+        })
+        coords_list.append((lat, lng))
+
+    # Add entrance marker
+    entrance_gps = PARK_ENTRANCE_GPS.get(park_key)
+    if entrance_gps:
+        markers.insert(0, {
+            "lat": entrance_gps[0],
+            "lng": entrance_gps[1],
+            "color": "#000000",
+            "label": "Entrance",
+            "popup": f"<b>{park_name} Entrance</b>",
+            "legend": "Entrance",
+        })
+        coords_list.insert(0, entrance_gps)
+
+    # Build polylines between consecutive stops
+    polylines = []
+    for i in range(len(coords_list) - 1):
+        color = _MAP_COLORS[i % len(_MAP_COLORS)]
+        polylines.append({
+            "coords": [coords_list[i], coords_list[i + 1]],
+            "color": color,
+            "weight": 3,
+        })
+
+    # Center on park
+    center = entrance_gps if entrance_gps else (coords_list[0] if coords_list else (33.8121, -117.9190))
+    title = f"{park_name} Route Map"
+
+    html = _build_leaflet_html(center[0], center[1], 17, markers, polylines, title)
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"route_map_{park_key}_{timestamp}.html"
+    filepath = os.path.join(output_dir, filename)
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(html)
+    return filepath
+
+def generate_multi_route_map(result, output_dir=None):
+    parks = result.get("parks", [])
+    all_stops = result.get("itinerary", {}).get("stops", [])
+    if not all_stops:
+        return None
+
+    if output_dir is None:
+        output_dir = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data"
+        )
+    os.makedirs(output_dir, exist_ok=True)
+
+    markers = []
+    coords_list = []
+    park_colors = {}
+    color_idx = 0
+
+    # Add entrance markers for each park
+    for pk in parks:
+        pk_key = "disneyland" if pk in ("disneyland", "dl") else pk
+        entrance_gps = PARK_ENTRANCE_GPS.get(pk_key)
+        if entrance_gps:
+            pk_name = PARK_NAMES.get(pk_key, pk_key)
+            markers.append({
+                "lat": entrance_gps[0],
+                "lng": entrance_gps[1],
+                "color": "#000000",
+                "label": f"{pk_name} Entrance",
+                "popup": f"<b>{pk_name} Entrance</b>",
+                "legend": f"{pk_name} Entrance",
+            })
+
+    current_park = None
+    prev_coord = None
+
+    for stop in all_stops:
+        if stop.get("type") == "park_hop":
+            # Draw dashed line between park entrances
+            from_pk = "disneyland" if stop["from_park"] in ("disneyland", "dl") else stop["from_park"]
+            to_pk = "disneyland" if stop["to_park"] in ("disneyland", "dl") else stop["to_park"]
+            from_gps = PARK_ENTRANCE_GPS.get(from_pk)
+            to_gps = PARK_ENTRANCE_GPS.get(to_pk)
+            if from_gps and to_gps:
+                coords_list.append(("hop", from_gps, to_gps))
+            prev_coord = to_gps
+            current_park = stop["to_park"]
+            continue
+
+        ride_park = stop.get("park", current_park or parks[0])
+        pk_key = "disneyland" if ride_park in ("disneyland", "dl") else ride_park
+
+        if pk_key not in park_colors:
+            # Assign a base color index for this park's segment
+            park_colors[pk_key] = color_idx
+            color_idx += 7  # offset so parks use different color ranges
+
+        gps = _get_ride_gps(stop["name"], pk_key)
+        if gps is None:
+            continue
+
+        lat, lng = gps
+        stop_color_idx = park_colors[pk_key] + stop.get("stop", 0)
+        color = _MAP_COLORS[stop_color_idx % len(_MAP_COLORS)]
+        tag = " [MUST-RIDE]" if stop.get("is_must_ride") else ""
+        pk_name = PARK_NAMES.get(pk_key, pk_key)
+
+        markers.append({
+            "lat": lat,
+            "lng": lng,
+            "color": color,
+            "label": f"{stop['stop']}. {stop['name']}",
+            "popup": (
+                f"<b>#{stop['stop']} {stop['name']}</b> ({pk_name}){tag}<br>"
+                f"Walk: {stop['walk_min']}m | Wait: {stop['wait_min']}m | "
+                f"Ride: {stop['ride_min']}m<br>"
+                f"{stop['arrive_at']} - {stop['finish_at']}"
+            ),
+            "legend": f"{stop['stop']}. {stop['name']} ({pk_name}){tag}",
+        })
+
+        # Draw walking line from previous stop
+        if prev_coord:
+            coords_list.append(("walk", prev_coord, (lat, lng), color))
+
+        prev_coord = (lat, lng)
+        current_park = ride_park
+
+    # Build polylines
+    polylines = []
+    for entry in coords_list:
+        if entry[0] == "hop":
+            polylines.append({
+                "coords": [entry[1], entry[2]],
+                "color": "#555555",
+                "weight": 4,
+                "dash": "10, 8",
+            })
+        elif entry[0] == "walk":
+            polylines.append({
+                "coords": [entry[1], entry[2]],
+                "color": entry[3],
+                "weight": 3,
+            })
+
+    # Center between parks
+    all_lats = [m["lat"] for m in markers]
+    all_lngs = [m["lng"] for m in markers]
+    if all_lats and all_lngs:
+        center_lat = sum(all_lats) / len(all_lats)
+        center_lng = sum(all_lngs) / len(all_lngs)
+    else:
+        center_lat, center_lng = 33.8090, -117.9190
+
+    park_names = [PARK_NAMES.get(p, p) for p in parks]
+    title = f"Multi-Park Route: {' + '.join(park_names)}"
+
+    html = _build_leaflet_html(center_lat, center_lng, 16, markers, polylines, title)
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"route_map_multi_{timestamp}.html"
+    filepath = os.path.join(output_dir, filename)
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(html)
+    return filepath
+
+# ---------------------------------------------------------------------------
 # Save helper
 # ---------------------------------------------------------------------------
 def save_data(park="disneyland", dtype="waits"):
@@ -1736,6 +2127,12 @@ def interactive_menu():
                     print(f"  {result['error']}")
                 else:
                     print(format_itinerary(result["itinerary"], result.get("crowd"), result.get("park_hours")))
+                    try:
+                        map_path = generate_route_map(result)
+                        if map_path:
+                            print(f"  Route map: {map_path}")
+                    except Exception:
+                        pass
                     if result.get("warnings"):
                         for w in result["warnings"]:
                             print(f"  Warning: {w}")
@@ -1811,6 +2208,12 @@ def interactive_menu():
                     print(f"  {result['error']}")
                 else:
                     print(format_multi_itinerary(result))
+                    try:
+                        map_path = generate_multi_route_map(result)
+                        if map_path:
+                            print(f"  Route map: {map_path}")
+                    except Exception:
+                        pass
                     if result.get("warnings"):
                         for w in result["warnings"]:
                             print(f"  Warning: {w}")
@@ -1908,6 +2311,12 @@ def main():
                 sys.exit(1)
             print(json.dumps(result, indent=2))
             print(format_itinerary(result["itinerary"], result.get("crowd"), result.get("park_hours")))
+            try:
+                map_path = generate_route_map(result)
+                if map_path:
+                    print(f"Route map: {map_path}")
+            except Exception:
+                pass
         except Exception as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
@@ -1951,6 +2360,12 @@ def main():
                 sys.exit(1)
             print(json.dumps(result, indent=2))
             print(format_multi_itinerary(result))
+            try:
+                map_path = generate_multi_route_map(result)
+                if map_path:
+                    print(f"Route map: {map_path}")
+            except Exception:
+                pass
         except Exception as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)

@@ -7,7 +7,7 @@ calculation, optimal ride route planner, non-ride attraction filtering,
 edge-case test suite, DCA trip planning, all 10 plan-route improvement
 recommendations, schedule date filter, inline input validation,
 consolidated schedule/hours command, and cross-park multi-park day planner.
-24 tasks functional, 0 planned. Test suite: 135 unit tests, all passing.
+25 tasks functional, 0 planned. Test suite: 147 unit tests, all passing.
 
 ### What Was Done This Session
 <!-- per-task session notes are in progress/task-*.md -->
@@ -18,8 +18,8 @@ consolidated schedule/hours command, and cross-park multi-park day planner.
   .claude/scripts/init.sh      - Initialization script (generates CLI)
   .claude/skills/              - Skill definitions (disney-data, claude-progress, tasks)
   .claude/hooks/               - Safety hooks (submit gate, context injection, stop gate)
-  src/disney_cli.py            - Main CLI executable (~1983 lines)
-  src/test_plan_route_edge_cases.py - Edge-case test suite (135 tests)
+  src/disney_cli.py            - Main CLI executable (~2398 lines)
+  src/test_plan_route_edge_cases.py - Edge-case test suite (147 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
   tasks/                       - Per-task JSON files (source of truth)
   progress/                    - Per-task progress files (source of truth)
@@ -77,9 +77,21 @@ consolidated schedule/hours command, and cross-park multi-park day planner.
 - All 135 tests passing (106 existing + 29 new)
 - Mirrored all changes to init.sh embedded Python source
 - Menu renumbered: plan-route-multi is option 8, save is option 9
+#### Task 25: Route map visualization (Leaflet/OpenStreetMap)
+- Added RIDE_GPS dict with GPS coordinates for all 44 rides (27 DL + 17 DCA) plus PARK_ENTRANCE_GPS
+- Added generate_route_map() for single-park routes: numbered circle markers, colored polylines, popups with ride details, entrance marker, scrollable legend
+- Added generate_multi_route_map() for cross-park routes: markers for both parks, dashed line for park-hop transition, per-park color-offset segments
+- Shared helper _build_leaflet_html() generates full standalone HTML with Leaflet CDN, OpenStreetMap tiles, CSS-styled labels and legend
+- _MAP_COLORS palette has 17 visually distinct colors for route segment differentiation
+- Map generation integrated at all 4 output points: interactive plan-route, interactive plan-route-multi, CLI plan-route, CLI plan-route-multi
+- Map files saved to data/ directory with timestamped filenames (route_map_{park}_{timestamp}.html)
+- Map generation wrapped in try/except so failures never break the existing route output
+- Added 12 new unit tests (MAP-01 through MAP-12): HTML generation, marker counts, ride names, multi-park hop lines, GPS coverage, output paths, empty stops, polylines, legend
+- All 147 tests passing (135 existing + 12 new)
+- Mirrored all changes to init.sh embedded Python source
 
 ### Tasks Reference (auto-generated from tasks/*.json)
-Tasks 1-24: [functional] with passes: true
+Tasks 1-25: [functional] with passes: true
 
 ### Key Technical Notes
 - APIs: no auth, ~5 min update frequency
@@ -97,6 +109,9 @@ Tasks 1-24: [functional] with passes: true
 - Must-rides support park prefix (dl:RideName, dca:RideName) for explicit routing
 - Mickey ASCII art: 21-line three-circle design, algorithmically generated and
   hand-tuned, perfectly symmetric around column 27 within 56-char header border
+- Route map visualization: generates standalone Leaflet/OpenStreetMap HTML files
+  with numbered ride markers, colored walking polylines, popups, and legend.
+  RIDE_GPS contains GPS coords for all 44 rides. Maps saved to data/ directory.
 
 ### Suggested Future Tasks
 - Historical wait time tracking: periodic data collection + trend analysis
