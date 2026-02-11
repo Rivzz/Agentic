@@ -1,0 +1,13 @@
+{
+  "id": 29,
+  "category": "functional",
+  "description": "Fix multi-park route map missing entrance-to-first-ride line. The single-park map draws this line correctly, but generate_multi_route_map() never initializes prev_coord to the first park entrance, so the first walking segment is skipped.",
+  "steps": [
+    "Identify the root cause: prev_coord is None when the first ride is processed in generate_multi_route_map(), so no line is drawn from entrance to first ride",
+    "Fix generate_multi_route_map() to initialize prev_coord to the first park's entrance GPS after setting up entrance markers",
+    "Add unit test verifying the entrance-to-first-ride polyline exists in multi-park map output",
+    "Run full test suite to confirm no regressions",
+    "Mirror the fix to init.sh embedded Python source"
+  ],
+  "passes": true
+}
