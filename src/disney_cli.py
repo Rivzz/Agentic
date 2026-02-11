@@ -1772,6 +1772,18 @@ def _build_leaflet_html(center_lat, center_lng, zoom, markers, polylines, title)
 </html>"""
     return html
 
+def _cleanup_route_maps(output_dir, max_keep=2):
+    try:
+        files = [f for f in os.listdir(output_dir)
+                 if f.startswith("route_map_") and f.endswith(".html")]
+        if len(files) < 3:
+            return
+        files.sort(key=lambda f: os.path.getmtime(os.path.join(output_dir, f)))
+        for f in files[:-max_keep]:
+            os.remove(os.path.join(output_dir, f))
+    except OSError:
+        pass
+
 def generate_route_map(result, output_dir=None):
     park = result.get("park", "disneyland")
     park_key = "disneyland" if park in ("disneyland", "dl") else park
@@ -1784,6 +1796,7 @@ def generate_route_map(result, output_dir=None):
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data"
         )
     os.makedirs(output_dir, exist_ok=True)
+    _cleanup_route_maps(output_dir)
 
     park_name = PARK_NAMES.get(park_key, park_key)
     markers = []
@@ -1859,6 +1872,7 @@ def generate_multi_route_map(result, output_dir=None):
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data"
         )
     os.makedirs(output_dir, exist_ok=True)
+    _cleanup_route_maps(output_dir)
 
     markers = []
     coords_list = []

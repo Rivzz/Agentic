@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Park Route: Disneyland Park + Disney California Adventure</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        body { margin: 0; padding: 0; }
+        #map { width: 100vw; height: 100vh; }
+        .ride-label {
+            background: rgba(255,255,255,0.9);
+            border: 1px solid #333;
+            border-radius: 3px;
+            padding: 2px 6px;
+            font-size: 11px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+        .legend {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(255,255,255,0.92);
+            border: 2px solid #333;
+            border-radius: 6px;
+            padding: 10px 14px;
+            font-size: 12px;
+            max-height: 50vh;
+            overflow-y: auto;
+            z-index: 1000;
+        }
+        .legend h4 { margin: 0 0 6px 0; font-size: 13px; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div class="legend">
+        <h4>Multi-Park Route: Disneyland Park + Disney California Adventure</h4>
+        <div style="margin:2px 0;"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#000000;margin-right:6px;vertical-align:middle;"></span>Disneyland Park Entrance</div><div style="margin:2px 0;"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#000000;margin-right:6px;vertical-align:middle;"></span>Disney California Adventure Entrance</div><div style="margin:2px 0;"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#4363d8;margin-right:6px;vertical-align:middle;"></span>2. Pirates of the Caribbean (Disneyland Park) [MUST-RIDE]</div><div style="margin:2px 0;"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#f58231;margin-right:6px;vertical-align:middle;"></span>3. Mickey & Minnie's Runaway Railway (Disneyland Park) [MUST-RIDE]</div><div style="margin:2px 0;"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#911eb4;margin-right:6px;vertical-align:middle;"></span>4. Casey Jr. Circus Train (Disneyland Park)</div><div style="margin:2px 0;"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#42d4f4;margin-right:6px;vertical-align:middle;"></span>5. Mad Tea Party (Disneyland Park)</div><div style="margin:2px 0;"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#f032e6;margin-right:6px;vertical-align:middle;"></span>6. Pinocchio's Daring Journey (Disneyland Park)</div><div style="margin:2px 0;"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#bfef45;margin-right:6px;vertical-align:middle;"></span>7. Astro Orbitor (Disneyland Park)</div><div style="margin:2px 0;"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#a9a9a9;margin-right:6px;vertical-align:middle;"></span>9. Silly Symphony Swings (Disney California Adventure)</div><div style="margin:2px 0;"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#e6194b;margin-right:6px;vertical-align:middle;"></span>10. Jumpin' Jellyfish (Disney California Adventure)</div><div style="margin:2px 0;"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#3cb44b;margin-right:6px;vertical-align:middle;"></span>11. The Little Mermaid - Ariel's Undersea Adventure (Disney California Adventure)</div>
+    </div>
+    <script>
+        var map = L.map('map').setView([33.81025454545455, -117.91940909090908], 16);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+
+        L.circleMarker([33.8104, -117.919], {radius: 10, fillColor: "#000000", color: "#333", weight: 2, opacity: 1, fillOpacity: 0.85}).addTo(map).bindPopup("<b>Disneyland Park Entrance</b>").bindTooltip("Disneyland Park Entrance", {permanent: true, direction: "top", className: "ride-label", offset: [0, -12]});
+        L.circleMarker([33.8085, -117.9187], {radius: 10, fillColor: "#000000", color: "#333", weight: 2, opacity: 1, fillOpacity: 0.85}).addTo(map).bindPopup("<b>Disney California Adventure Entrance</b>").bindTooltip("Disney California Adventure Entrance", {permanent: true, direction: "top", className: "ride-label", offset: [0, -12]});
+        L.circleMarker([33.8113, -117.921], {radius: 10, fillColor: "#4363d8", color: "#333", weight: 2, opacity: 1, fillOpacity: 0.85}).addTo(map).bindPopup("<b>#2 Pirates of the Caribbean</b> (Disneyland Park) [MUST-RIDE]<br>Walk: 5m | Wait: 15m | Ride: 15m<br>04:29 PM - 04:59 PM").bindTooltip("2. Pirates of the Caribbean", {permanent: true, direction: "top", className: "ride-label", offset: [0, -12]});
+        L.circleMarker([33.8145, -117.9177], {radius: 10, fillColor: "#f58231", color: "#333", weight: 2, opacity: 1, fillOpacity: 0.85}).addTo(map).bindPopup("<b>#3 Mickey & Minnie's Runaway Railway</b> (Disneyland Park) [MUST-RIDE]<br>Walk: 8m | Wait: 45m | Ride: 5m<br>05:07 PM - 05:57 PM").bindTooltip("3. Mickey & Minnie's Runaway Railway", {permanent: true, direction: "top", className: "ride-label", offset: [0, -12]});
+        L.circleMarker([33.8136, -117.9179], {radius: 10, fillColor: "#911eb4", color: "#333", weight: 2, opacity: 1, fillOpacity: 0.85}).addTo(map).bindPopup("<b>#4 Casey Jr. Circus Train</b> (Disneyland Park)<br>Walk: 3m | Wait: 5m | Ride: 4m<br>06:00 PM - 06:09 PM").bindTooltip("4. Casey Jr. Circus Train", {permanent: true, direction: "top", className: "ride-label", offset: [0, -12]});
+        L.circleMarker([33.813, -117.9182], {radius: 10, fillColor: "#42d4f4", color: "#333", weight: 2, opacity: 1, fillOpacity: 0.85}).addTo(map).bindPopup("<b>#5 Mad Tea Party</b> (Disneyland Park)<br>Walk: 2m | Wait: 5m | Ride: 2m<br>06:11 PM - 06:18 PM").bindTooltip("5. Mad Tea Party", {permanent: true, direction: "top", className: "ride-label", offset: [0, -12]});
+        L.circleMarker([33.8132, -117.9197], {radius: 10, fillColor: "#f032e6", color: "#333", weight: 2, opacity: 1, fillOpacity: 0.85}).addTo(map).bindPopup("<b>#6 Pinocchio's Daring Journey</b> (Disneyland Park)<br>Walk: 2m | Wait: 5m | Ride: 3m<br>06:20 PM - 06:28 PM").bindTooltip("6. Pinocchio's Daring Journey", {permanent: true, direction: "top", className: "ride-label", offset: [0, -12]});
+        L.circleMarker([33.8112, -117.9168], {radius: 10, fillColor: "#bfef45", color: "#333", weight: 2, opacity: 1, fillOpacity: 0.85}).addTo(map).bindPopup("<b>#7 Astro Orbitor</b> (Disneyland Park)<br>Walk: 4m | Wait: 5m | Ride: 2m<br>06:32 PM - 06:39 PM").bindTooltip("7. Astro Orbitor", {permanent: true, direction: "top", className: "ride-label", offset: [0, -12]});
+        L.circleMarker([33.806, -117.921], {radius: 10, fillColor: "#a9a9a9", color: "#333", weight: 2, opacity: 1, fillOpacity: 0.85}).addTo(map).bindPopup("<b>#9 Silly Symphony Swings</b> (Disney California Adventure)<br>Walk: 5m | Wait: 10m | Ride: 3m<br>06:54 PM - 07:07 PM").bindTooltip("9. Silly Symphony Swings", {permanent: true, direction: "top", className: "ride-label", offset: [0, -12]});
+        L.circleMarker([33.8048, -117.9217], {radius: 10, fillColor: "#e6194b", color: "#333", weight: 2, opacity: 1, fillOpacity: 0.85}).addTo(map).bindPopup("<b>#10 Jumpin' Jellyfish</b> (Disney California Adventure)<br>Walk: 3m | Wait: 10m | Ride: 2m<br>07:10 PM - 07:22 PM").bindTooltip("10. Jumpin' Jellyfish", {permanent: true, direction: "top", className: "ride-label", offset: [0, -12]});
+        L.circleMarker([33.8063, -117.9218], {radius: 10, fillColor: "#3cb44b", color: "#333", weight: 2, opacity: 1, fillOpacity: 0.85}).addTo(map).bindPopup("<b>#11 The Little Mermaid - Ariel's Undersea Adventure</b> (Disney California Adventure)<br>Walk: 3m | Wait: 15m | Ride: 6m<br>07:25 PM - 07:46 PM").bindTooltip("11. The Little Mermaid - Ariel's Undersea Adventure", {permanent: true, direction: "top", className: "ride-label", offset: [0, -12]});
+
+        L.polyline([[33.8113, -117.921], [33.8145, -117.9177]], {color: "#f58231", weight: 3, opacity: 0.8}).addTo(map);
+        L.circleMarker([33.8145, -117.9177], {radius: 4, fillColor: "#f58231", color: "#f58231", weight: 1, fillOpacity: 1}).addTo(map);
+        L.polyline([[33.8145, -117.9177], [33.8136, -117.9179]], {color: "#911eb4", weight: 3, opacity: 0.8}).addTo(map);
+        L.circleMarker([33.8136, -117.9179], {radius: 4, fillColor: "#911eb4", color: "#911eb4", weight: 1, fillOpacity: 1}).addTo(map);
+        L.polyline([[33.8136, -117.9179], [33.813, -117.9182]], {color: "#42d4f4", weight: 3, opacity: 0.8}).addTo(map);
+        L.circleMarker([33.813, -117.9182], {radius: 4, fillColor: "#42d4f4", color: "#42d4f4", weight: 1, fillOpacity: 1}).addTo(map);
+        L.polyline([[33.813, -117.9182], [33.8132, -117.9197]], {color: "#f032e6", weight: 3, opacity: 0.8}).addTo(map);
+        L.circleMarker([33.8132, -117.9197], {radius: 4, fillColor: "#f032e6", color: "#f032e6", weight: 1, fillOpacity: 1}).addTo(map);
+        L.polyline([[33.8132, -117.9197], [33.8112, -117.9168]], {color: "#bfef45", weight: 3, opacity: 0.8}).addTo(map);
+        L.circleMarker([33.8112, -117.9168], {radius: 4, fillColor: "#bfef45", color: "#bfef45", weight: 1, fillOpacity: 1}).addTo(map);
+        L.polyline([[33.8104, -117.919], [33.8085, -117.9187]], {color: "#555555", weight: 4, opacity: 0.8, dashArray: "10, 8"}).addTo(map);
+        L.circleMarker([33.8085, -117.9187], {radius: 4, fillColor: "#555555", color: "#555555", weight: 1, fillOpacity: 1}).addTo(map);
+        L.polyline([[33.8085, -117.9187], [33.806, -117.921]], {color: "#a9a9a9", weight: 3, opacity: 0.8}).addTo(map);
+        L.circleMarker([33.806, -117.921], {radius: 4, fillColor: "#a9a9a9", color: "#a9a9a9", weight: 1, fillOpacity: 1}).addTo(map);
+        L.polyline([[33.806, -117.921], [33.8048, -117.9217]], {color: "#e6194b", weight: 3, opacity: 0.8}).addTo(map);
+        L.circleMarker([33.8048, -117.9217], {radius: 4, fillColor: "#e6194b", color: "#e6194b", weight: 1, fillOpacity: 1}).addTo(map);
+        L.polyline([[33.8048, -117.9217], [33.8063, -117.9218]], {color: "#3cb44b", weight: 3, opacity: 0.8}).addTo(map);
+        L.circleMarker([33.8063, -117.9218], {radius: 4, fillColor: "#3cb44b", color: "#3cb44b", weight: 1, fillOpacity: 1}).addTo(map);
+    </script>
+</body>
+</html>
