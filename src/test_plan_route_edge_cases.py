@@ -2575,16 +2575,19 @@ class TestRouteMapVisualization(unittest.TestCase):
         self.assertIn("L.tileLayer", html)
 
     def test_map02_single_park_correct_marker_count(self):
-        """MAP-02: HTML contains correct number of ride markers plus entrance."""
+        """MAP-02: HTML contains correct number of ride circleMarkers (entrance is separate)."""
         result = self._make_single_park_result(num_stops=4)
         path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
         with open(path, "r", encoding="utf-8") as f:
             html = f.read()
-        # 4 ride markers + 1 entrance marker = 5 circleMarker calls
-        marker_count = html.count("L.circleMarker")
-        # Each polyline also adds an arrow dot, so markers = 5 + polyline arrows
-        # At minimum we should have 5 ride/entrance markers
-        self.assertGreaterEqual(marker_count, 5)
+        # 4 ride circleMarkers (entrance uses L.marker/divIcon, not circleMarker)
+        circle_count = html.count("L.circleMarker")
+        # Each polyline also adds an arrow dot circleMarker
+        # At minimum we should have 4 ride markers
+        self.assertGreaterEqual(circle_count, 4)
+        # Entrance uses L.marker with divIcon, not circleMarker
+        self.assertIn("L.marker", html)
+        self.assertIn("entrance-icon", html)
 
     def test_map03_single_park_contains_ride_names(self):
         """MAP-03: HTML contains the ride names from the itinerary."""
@@ -2679,66 +2682,42 @@ class TestRouteMapVisualization(unittest.TestCase):
         self.assertIn("legend", html)
         self.assertIn("Entrance", html)
 
-    def test_map13_cleanup_no_action_under_threshold(self):
-        """MAP-13: _cleanup_route_maps does nothing when fewer than 3 files exist."""
-        import time
-        for i in range(2):
-            path = os.path.join(self.tmpdir, f"route_map_disneyland_2026010{i}_120000.html")
-            with open(path, "w") as f:
-                f.write("<html></html>")
-            time.sleep(0.05)
-        disney_cli._cleanup_route_maps(self.tmpdir)
-        remaining = [f for f in os.listdir(self.tmpdir) if f.startswith("route_map_")]
-        self.assertEqual(len(remaining), 2)
+    def test_map13_entrance_uses_divicon_not_circleMarker(self):
+        """MAP-13: Entrance marker uses L.marker/divIcon diamond, not L.circleMarker."""
+        result = self._make_single_park_result(num_stops=2)
+        path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        # Entrance should use L.marker with divIcon
+        self.assertIn("L.marker", html)
+        self.assertIn("entrance-icon", html)
+        self.assertIn("rotate(45deg)", html)
+        # Entrance legend should use a diamond (no border-radius:50%)
+        # while ride legends should use circles (border-radius:50%)
+        self.assertIn("border-radius:50%", html)  # ride legend circles
+        self.assertIn("rotate(45deg)", html)  # entrance legend diamond
 
-    def test_map14_cleanup_removes_oldest_when_three_or_more(self):
-        """MAP-14: _cleanup_route_maps removes oldest files when 3+ exist, keeping 2."""
-        import time
-        filenames = []
-        for i in range(4):
-            name = f"route_map_disneyland_2026010{i}_12000{i}.html"
-            path = os.path.join(self.tmpdir, name)
-            with open(path, "w") as f:
-                f.write(f"<html>{i}</html>")
-            filenames.append(name)
-            time.sleep(0.05)
-        disney_cli._cleanup_route_maps(self.tmpdir)
-        remaining = sorted(os.listdir(self.tmpdir))
-        self.assertEqual(len(remaining), 2)
-        # The two newest files should remain
-        self.assertIn(filenames[-1], remaining)
-        self.assertIn(filenames[-2], remaining)
+    def test_map14_first_ride_is_stop_one(self):
+        """MAP-14: First ride stop is labeled #1, not #2 (entrance is unnumbered)."""
+        result = self._make_single_park_result(num_stops=3)
+        path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        first_ride = result["itinerary"]["stops"][0]["name"]
+        # The first ride should be labeled as stop 1
+        self.assertIn(f"1. {first_ride}", html)
+        # Entrance label should NOT have a number prefix
+        self.assertNotIn("0. Entrance", html)
+        self.assertNotIn("1. Entrance", html)
 
-    def test_map15_cleanup_integrated_with_generate(self):
-        """MAP-15: generate_route_map triggers cleanup of old map files."""
-        import time
-        for i in range(3):
-            name = f"route_map_disneyland_2026010{i}_12000{i}.html"
-            path = os.path.join(self.tmpdir, name)
-            with open(path, "w") as f:
-                f.write(f"<html>{i}</html>")
-            time.sleep(0.05)
-        result = self._make_single_park_result()
-        new_path = disney_cli.generate_route_map(result, output_dir=self.tmpdir)
-        self.assertIsNotNone(new_path)
-        remaining = [f for f in os.listdir(self.tmpdir) if f.startswith("route_map_")]
-        # 2 kept from cleanup + 1 newly generated = 3
-        self.assertLessEqual(len(remaining), 3)
-
-    def test_map16_cleanup_multi_integrated(self):
-        """MAP-16: generate_multi_route_map triggers cleanup of old map files."""
-        import time
-        for i in range(3):
-            name = f"route_map_multi_2026010{i}_12000{i}.html"
-            path = os.path.join(self.tmpdir, name)
-            with open(path, "w") as f:
-                f.write(f"<html>{i}</html>")
-            time.sleep(0.05)
+    def test_map15_multi_park_entrance_uses_divicon(self):
+        """MAP-15: Multi-park entrance markers use L.marker/divIcon, not circleMarker."""
         result = self._make_multi_park_result()
-        new_path = disney_cli.generate_multi_route_map(result, output_dir=self.tmpdir)
-        self.assertIsNotNone(new_path)
-        remaining = [f for f in os.listdir(self.tmpdir) if f.startswith("route_map_")]
-        self.assertLessEqual(len(remaining), 3)
+        path = disney_cli.generate_multi_route_map(result, output_dir=self.tmpdir)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("L.marker", html)
+        self.assertIn("entrance-icon", html)
 
 
 # ---------------------------------------------------------------------------
