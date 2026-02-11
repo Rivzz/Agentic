@@ -1,0 +1,14 @@
+{
+  "id": 26,
+  "category": "functional",
+  "description": "Fix multi-park auto-split bias and add missing must-ride warnings to plan_route_multi",
+  "steps": [
+    "Improve auto-split in plan_route_multi() to estimate time needed per must-ride (walk + wait + duration from static data) instead of just counting must-rides",
+    "Port the missing-must-ride warning from plan_route() (lines 1155-1172) into plan_route_multi() so users are warned when must-rides cannot fit",
+    "Add unit tests for the improved auto-split logic (time-estimation-based allocation)",
+    "Add unit tests for the missing-must-ride warning in multi-park context",
+    "Sync changes to .claude/scripts/init.sh embedded CLI source",
+    "Run full test suite and verify all tests pass"
+  ],
+  "passes": true
+}

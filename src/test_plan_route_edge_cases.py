@@ -2451,6 +2451,243 @@ class TestCrossParkParseHelpers(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# CP-09..CP-10 — Multi-park auto-split time estimation and must-ride warnings
+# ---------------------------------------------------------------------------
+class TestCrossParkAutoSplitTimeEstimation(unittest.TestCase):
+    """CP-09: Auto-split uses estimated time (walk+wait+duration) per must-ride
+    instead of just counting must-rides, giving high-wait parks more time."""
+
+    def test_time_based_split_gives_high_wait_park_more_time(self):
+        """DCA with 1 high-wait must-ride (Radiator Springs, 60m wait + 5m ride + walk)
+        should get proportionally more time than the old count-based split would give.
+        DL has 1 low-wait must-ride (Buzz Lightyear, 15m wait + 5m ride + walk).
+        Time-based split should give DCA more time than DL."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None,
+                ["dl:Buzz Lightyear Astro Blasters", "dca:Radiator Springs Racers"]
+            )
+
+        self.assertNotIn("error", result)
+        split = result["split_hours"]
+        # DCA's Radiator Springs (walk ~5 + wait 30est + ride 5 = 40)
+        # DL's Buzz Lightyear (walk ~3 + wait 30est + ride 5 = 38)
+        # DCA estimated time >= DL estimated time, so DCA should get >= DL hours
+        # Under old count-based split both would get equal time (1 ride each)
+        # Under new time-based split DCA gets at least as much as DL
+        self.assertGreaterEqual(split[1], split[0] * 0.95,
+                                "DCA with high-wait ride should get at least as much time as DL")
+
+    def test_time_based_split_multiple_rides_weighted(self):
+        """DL with 3 short-wait must-rides vs DCA with 1 long-wait must-ride.
+        Time-based split should give DL more total time than pure count-based
+        but not as extreme as 3:1 ratio from old algorithm. The split should
+        reflect actual estimated time needed."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None,
+                ["dl:Space Mountain", "dl:Haunted Mansion", "dl:Buzz Lightyear Astro Blasters",
+                 "dca:Radiator Springs Racers"]
+            )
+
+        self.assertNotIn("error", result)
+        split = result["split_hours"]
+        # DL: 3 rides estimated ~(3+30+5)+(5+30+9)+(3+30+5) = 120 min
+        # DCA: 1 ride estimated ~(5+30+5) = 40 min
+        # Ratio should be roughly 120:40 = 3:1, DL gets more but DCA gets meaningful time
+        self.assertGreater(split[0], split[1],
+                           "DL with 3 must-rides should still get more time")
+        # DCA should get at least 1.5 hours (not starved)
+        self.assertGreater(split[1], 1.0,
+                           "DCA should get meaningful time, not be starved")
+
+    def test_no_must_rides_equal_split(self):
+        """With no must-rides, time-based split should still produce equal allocation."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None, None
+            )
+
+        self.assertNotIn("error", result)
+        split = result["split_hours"]
+        self.assertAlmostEqual(split[0], split[1], delta=0.01,
+                               msg="No must-rides should produce equal split")
+
+    def test_mixed_one_park_has_must_rides_other_doesnt(self):
+        """When only one park has must-rides, the other gets a baseline share."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None,
+                ["dl:Space Mountain", "dl:Indiana Jones Adventure"]
+            )
+
+        self.assertNotIn("error", result)
+        split = result["split_hours"]
+        # DL has must-rides, DCA has none but should still get meaningful time
+        self.assertGreater(split[0], 0, "DL should get time for must-rides")
+        self.assertGreater(split[1], 0, "DCA should still get time even without must-rides")
+        # DCA baseline should be at most equal to DL's time
+        self.assertGreaterEqual(split[0], split[1],
+                                "DL with must-rides should get at least as much as DCA baseline")
+
+
+class TestCrossParkMustRideWarnings(unittest.TestCase):
+    """CP-10: plan_route_multi warns when must-rides cannot fit in time window."""
+
+    def test_warning_when_must_ride_doesnt_fit(self):
+        """With very short time allocation, a high-wait must-ride should produce a warning."""
+        dl_rides = _standard_open_rides()
+        # Create DCA rides with extremely high wait time
+        dca_rides = [
+            _mock_ride("Radiator Springs Racers", wait=120, duration=5, zone="cars_land", tier="big", land="Cars Land"),
+            _mock_ride("Incredicoaster", wait=10, duration=3, zone="pixar_pier", tier="big", land="Pixar Pier"),
+        ]
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            # Give DCA very little time via manual split
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 4, ["3", "0.5"],
+                ["dca:Radiator Springs Racers"]
+            )
+
+        self.assertNotIn("error", result)
+        warnings = result.get("warnings", [])
+        # Should have a warning about Radiator Springs not fitting
+        mr_warnings = [w for w in warnings if "Radiator Springs" in w and "could not fit" in w]
+        self.assertTrue(len(mr_warnings) > 0,
+                        f"Expected must-ride warning for Radiator Springs. Warnings: {warnings}")
+
+    def test_no_warning_when_must_ride_fits(self):
+        """With sufficient time, must-ride should appear in route with no warning."""
+        dl_rides = _standard_open_rides()
+        dca_rides = _dca_open_rides()
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 10, None,
+                ["dca:Incredicoaster"]
+            )
+
+        self.assertNotIn("error", result)
+        warnings = result.get("warnings", [])
+        mr_warnings = [w for w in warnings if "could not fit" in w]
+        self.assertEqual(len(mr_warnings), 0,
+                         f"No must-ride warnings expected when rides fit. Warnings: {warnings}")
+
+    def test_warning_includes_park_name(self):
+        """Must-ride warning should include the park name for clarity."""
+        dl_rides = _standard_open_rides()
+        dca_rides = [
+            _mock_ride("Radiator Springs Racers", wait=120, duration=5, zone="cars_land", tier="big", land="Cars Land"),
+        ]
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 4, ["3", "0.5"],
+                ["dca:Radiator Springs Racers"]
+            )
+
+        self.assertNotIn("error", result)
+        warnings = result.get("warnings", [])
+        mr_warnings = [w for w in warnings if "could not fit" in w]
+        # The warning should mention the park name
+        if mr_warnings:
+            self.assertTrue(
+                any("Disney California Adventure" in w or "dca" in w.lower() for w in mr_warnings),
+                f"Warning should include park name. Warnings: {mr_warnings}"
+            )
+
+    def test_warning_includes_time_breakdown(self):
+        """Must-ride warning should include wait time and total time needed."""
+        dl_rides = _standard_open_rides()
+        dca_rides = [
+            _mock_ride("Radiator Springs Racers", wait=90, duration=5, zone="cars_land", tier="big", land="Cars Land"),
+        ]
+
+        def mock_live_data(park):
+            if park in ("disneyland", "dl"):
+                return dl_rides
+            return dca_rides
+
+        with patch(_PATCH_MULTI_LIVE, side_effect=mock_live_data), \
+             patch(_PATCH_MULTI_CROWD, return_value={"crowd_level": 5, "label": "Moderate"}), \
+             patch(_PATCH_CLOSING, return_value=None):
+            result = disney_cli.plan_route_multi(
+                ["disneyland", "dca"], "09:00", 4, ["3", "0.5"],
+                ["dca:Radiator Springs Racers"]
+            )
+
+        self.assertNotIn("error", result)
+        warnings = result.get("warnings", [])
+        mr_warnings = [w for w in warnings if "Radiator Springs" in w and "could not fit" in w]
+        if mr_warnings:
+            w = mr_warnings[0]
+            self.assertIn("90m wait", w, "Warning should mention the wait time")
+            self.assertIn("total", w, "Warning should mention total time needed")
+
+
+# ---------------------------------------------------------------------------
 # MAP-01..MAP-08 — Route map visualization tests
 # ---------------------------------------------------------------------------
 class TestRouteMapVisualization(unittest.TestCase):

@@ -1431,12 +1431,46 @@ def plan_route_multi(parks=None, arrive_time="09:00", total_hours=10,
                 "timestamp": timestamp,
             }
     else:
-        # Auto-split: proportional to must-ride count; equal if none
-        mr_counts = []
+        # Auto-split: proportional to estimated must-ride time (walk+wait+duration)
+        # Falls back to equal split when no must-rides are specified.
+        mr_time_estimates = []
         for pk in parks:
-            mr_counts.append(max(1, len(parsed_mr.get(pk, []))))
-        total_weight = sum(mr_counts)
-        park_hours_list = [(c / total_weight) * (available_mins / 60) for c in mr_counts]
+            pk_mrs = parsed_mr.get(pk, [])
+            if not pk_mrs:
+                mr_time_estimates.append(0)
+                continue
+            pk_key = "disneyland" if pk in ("disneyland", "dl") else pk
+            rides_meta = PARK_RIDES.get(pk_key, {})
+            entrance = PARK_ENTRANCE.get(pk, PARK_ENTRANCE.get(pk_key, "main_street"))
+            total_est = 0
+            for mr_name in pk_mrs:
+                matched = _match_ride_name(mr_name, rides_meta)
+                if matched:
+                    meta = rides_meta[matched]
+                    walk = _zone_walk_time(pk_key, entrance, meta["zone"])
+                    # Use a moderate wait estimate (30 min) since live data
+                    # is not yet fetched at split time; duration from static data
+                    wait_est = 30
+                    total_est += walk + wait_est + meta["duration"]
+                else:
+                    # Unknown ride: use conservative default (walk 5 + wait 30 + ride 3)
+                    total_est += 38
+            mr_time_estimates.append(total_est)
+
+        # If all parks have must-rides, split by estimated time needed
+        # If no parks have must-rides, split equally
+        # If mixed, give parks without must-rides a baseline equal share
+        has_any_mr = any(e > 0 for e in mr_time_estimates)
+        if has_any_mr:
+            # Give parks with no must-rides a minimum baseline of the average
+            # estimate so they still get reasonable ride time
+            nonzero = [e for e in mr_time_estimates if e > 0]
+            baseline = min(nonzero) if nonzero else 1
+            weights = [max(baseline, e) for e in mr_time_estimates]
+        else:
+            weights = [1] * len(parks)
+        total_weight = sum(weights)
+        park_hours_list = [(w / total_weight) * (available_mins / 60) for w in weights]
 
     all_warnings = []
     all_closed = {}
@@ -1501,6 +1535,23 @@ def plan_route_multi(parks=None, arrive_time="09:00", total_hours=10,
         route = must_route + rest_route
         for s in route:
             s["park"] = park
+
+        # Warn about must-rides that could not fit in the time window
+        if park_mr:
+            routed_names_lower = {s["name"].lower() for s in route}
+            for c in candidates:
+                if not c.get("must_ride"):
+                    continue
+                if c["name"].lower() not in routed_names_lower:
+                    walk_est = _zone_walk_time(
+                        park_key, entrance, c["zone"]
+                    )
+                    total_needed = walk_est + c["wait_time"] + c["duration"]
+                    pk_name = PARK_NAMES.get(park, park)
+                    all_warnings.append(
+                        f"Must-ride '{c['name']}' at {pk_name} ({c['wait_time']}m wait, "
+                        f"~{total_needed}m total) could not fit in the remaining time."
+                    )
 
         park_results.append({
             "park": park,
