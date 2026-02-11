@@ -7,7 +7,7 @@ calculation, optimal ride route planner, non-ride attraction filtering,
 edge-case test suite, DCA trip planning, all 10 plan-route improvement
 recommendations, schedule date filter, inline input validation,
 consolidated schedule/hours command, and cross-park multi-park day planner.
-25 tasks functional, 0 planned. Test suite: 147 unit tests, all passing.
+26 tasks functional, 0 planned. Test suite: 150 unit tests, all passing.
 
 ### What Was Done This Session
 <!-- per-task session notes are in progress/task-*.md -->
@@ -19,7 +19,7 @@ consolidated schedule/hours command, and cross-park multi-park day planner.
   .claude/skills/              - Skill definitions (disney-data, claude-progress, tasks)
   .claude/hooks/               - Safety hooks (submit gate, context injection, stop gate)
   src/disney_cli.py            - Main CLI executable (~2398 lines)
-  src/test_plan_route_edge_cases.py - Edge-case test suite (147 tests)
+  src/test_plan_route_edge_cases.py - Edge-case test suite (150 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
   tasks/                       - Per-task JSON files (source of truth)
   progress/                    - Per-task progress files (source of truth)
@@ -44,6 +44,8 @@ consolidated schedule/hours command, and cross-park multi-park day planner.
   hand-tuned, perfectly symmetric around column 27 within 56-char header border
 - Route map visualization: generates standalone Leaflet/OpenStreetMap HTML files
   with numbered ride markers, colored walking polylines, popups, and legend.
+  Entrance markers use a distinct diamond shape (L.divIcon, not numbered);
+  ride markers use numbered L.circleMarker bubbles starting at #1.
   RIDE_GPS contains GPS coords for all 44 rides. Maps saved to data/ directory.
 
 ### Suggested Future Tasks
