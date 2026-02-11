@@ -7,7 +7,7 @@ calculation, optimal ride route planner, non-ride attraction filtering,
 edge-case test suite, DCA trip planning, all 10 plan-route improvement
 recommendations, schedule date filter, inline input validation,
 consolidated schedule/hours command, and cross-park multi-park day planner.
-25 tasks functional, 0 planned. Test suite: 147 unit tests, all passing.
+26 tasks functional, 0 planned. Test suite: 150 unit tests, all passing.
 
 ### What Was Done This Session
 <!-- per-task session notes are in progress/task-*.md -->
@@ -19,7 +19,7 @@ consolidated schedule/hours command, and cross-park multi-park day planner.
   .claude/skills/              - Skill definitions (disney-data, claude-progress, tasks)
   .claude/hooks/               - Safety hooks (submit gate, context injection, stop gate)
   src/disney_cli.py            - Main CLI executable (~2398 lines)
-  src/test_plan_route_edge_cases.py - Edge-case test suite (147 tests)
+  src/test_plan_route_edge_cases.py - Edge-case test suite (150 tests)
   data/raw/YYYY/MM/DD/         - Data storage (created on first save)
   tasks/                       - Per-task JSON files (source of truth)
   progress/                    - Per-task progress files (source of truth)
@@ -89,9 +89,19 @@ consolidated schedule/hours command, and cross-park multi-park day planner.
 - Added 12 new unit tests (MAP-01 through MAP-12): HTML generation, marker counts, ride names, multi-park hop lines, GPS coverage, output paths, empty stops, polylines, legend
 - All 147 tests passing (135 existing + 12 new)
 - Mirrored all changes to init.sh embedded Python source
+#### Task 26: Fix route map entrance marker (non-numbered diamond)
+- Changed entrance markers from L.circleMarker to L.marker with L.divIcon rendering a 45-degree rotated diamond shape
+- Entrance markers in both generate_route_map() and generate_multi_route_map() now include "type": "entrance" flag
+- _build_leaflet_html() checks marker type: entrance markers use L.divIcon diamond, ride markers use L.circleMarker bubbles
+- Legend entries also differentiated: entrance gets rotated diamond icon, rides get circular dot
+- Ride stop numbering confirmed still starts at #1 (entrance is unnumbered)
+- Updated MAP-02 test to account for entrance no longer being a circleMarker
+- Added 3 new tests: MAP-13 (entrance uses divIcon), MAP-14 (first ride is stop #1), MAP-15 (multi-park entrance uses divIcon)
+- All 150 tests passing (147 existing + 3 new)
+- Mirrored all changes to init.sh embedded Python source
 
 ### Tasks Reference (auto-generated from tasks/*.json)
-Tasks 1-25: [functional] with passes: true
+Tasks 1-26: [functional] with passes: true
 
 ### Key Technical Notes
 - APIs: no auth, ~5 min update frequency
@@ -111,6 +121,8 @@ Tasks 1-25: [functional] with passes: true
   hand-tuned, perfectly symmetric around column 27 within 56-char header border
 - Route map visualization: generates standalone Leaflet/OpenStreetMap HTML files
   with numbered ride markers, colored walking polylines, popups, and legend.
+  Entrance markers use a distinct diamond shape (L.divIcon, not numbered);
+  ride markers use numbered L.circleMarker bubbles starting at #1.
   RIDE_GPS contains GPS coords for all 44 rides. Maps saved to data/ directory.
 
 ### Suggested Future Tasks

@@ -1,0 +1,16 @@
+{
+  "id": 26,
+  "category": "functional",
+  "description": "Fix route map entrance marker: entrance should be shown but not as a numbered bubble. First actual ride should be bubble #1 instead of appearing as #2. Applies to both single-park and multi-park map generation.",
+  "steps": [
+    "Change entrance marker in generate_route_map() from L.circleMarker to a distinct non-numbered marker style (diamond divIcon) so it does not look like a numbered bubble",
+    "Change entrance markers in generate_multi_route_map() to use the same distinct non-numbered style",
+    "Update _build_leaflet_html() to support a marker type flag distinguishing entrance markers from numbered ride markers",
+    "Verify ride stop numbering still starts at #1 in both single and multi-park maps",
+    "Update existing MAP tests to reflect the new entrance marker style",
+    "Add a test verifying entrance marker uses L.marker/divIcon instead of circleMarker",
+    "Mirror all changes to init.sh embedded Python source",
+    "Run full test suite and verify all tests pass"
+  ],
+  "passes": true
+}

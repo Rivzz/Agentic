@@ -47,6 +47,8 @@ and time-estimation-based multi-park auto-split with must-ride warnings.
   hand-tuned, perfectly symmetric around column 27 within 56-char header border
 - Route map visualization: generates standalone Leaflet/OpenStreetMap HTML files
   with numbered ride markers, colored walking polylines, popups, and legend.
+  Entrance markers use a distinct diamond shape (L.divIcon, not numbered);
+  ride markers use numbered L.circleMarker bubbles starting at #1.
   RIDE_GPS contains GPS coords for all 44 rides. Maps saved to data/ directory.
 
 ### Suggested Future Tasks

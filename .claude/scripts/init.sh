@@ -1726,14 +1726,25 @@ def _build_leaflet_html(center_lat, center_lng, zoom, markers, polylines, title)
         label = m.get("label", "")
         popup = m.get("popup", "")
         lat, lng = m["lat"], m["lng"]
-        marker_js_parts.append(
-            f'L.circleMarker([{lat}, {lng}], '
-            f'{{radius: 10, fillColor: "{color}", color: "#333", weight: 2, '
-            f'opacity: 1, fillOpacity: 0.85}})'
-            f'.addTo(map).bindPopup("{popup}")'
-            f'.bindTooltip("{label}", {{permanent: true, direction: "top", '
-            f'className: "ride-label", offset: [0, -12]}});'
-        )
+        if m.get("type") == "entrance":
+            marker_js_parts.append(
+                f'L.marker([{lat}, {lng}], {{icon: L.divIcon({{className: "entrance-icon", '
+                f'html: \'<div style="background:{color};width:14px;height:14px;'
+                f'border:2px solid #333;transform:rotate(45deg);"></div>\', '
+                f'iconSize: [18, 18], iconAnchor: [9, 9]}})}}).addTo(map)'
+                f'.bindPopup("{popup}")'
+                f'.bindTooltip("{label}", {{permanent: true, direction: "top", '
+                f'className: "ride-label", offset: [0, -16]}});'
+            )
+        else:
+            marker_js_parts.append(
+                f'L.circleMarker([{lat}, {lng}], '
+                f'{{radius: 10, fillColor: "{color}", color: "#333", weight: 2, '
+                f'opacity: 1, fillOpacity: 0.85}})'
+                f'.addTo(map).bindPopup("{popup}")'
+                f'.bindTooltip("{label}", {{permanent: true, direction: "top", '
+                f'className: "ride-label", offset: [0, -12]}});'
+            )
     markers_js = "\n        ".join(marker_js_parts)
 
     polyline_js_parts = []
@@ -1765,12 +1776,21 @@ def _build_leaflet_html(center_lat, center_lng, zoom, markers, polylines, title)
         color = m.get("color", "#e6194b")
         label = m.get("legend", m.get("label", ""))
         if label:
-            legend_items.append(
-                f'<div style="margin:2px 0;">'
-                f'<span style="display:inline-block;width:12px;height:12px;'
-                f'border-radius:50%;background:{color};margin-right:6px;'
-                f'vertical-align:middle;"></span>{label}</div>'
-            )
+            if m.get("type") == "entrance":
+                legend_items.append(
+                    f'<div style="margin:2px 0;">'
+                    f'<span style="display:inline-block;width:10px;height:10px;'
+                    f'background:{color};border:1px solid #333;'
+                    f'transform:rotate(45deg);margin-right:8px;'
+                    f'vertical-align:middle;"></span>{label}</div>'
+                )
+            else:
+                legend_items.append(
+                    f'<div style="margin:2px 0;">'
+                    f'<span style="display:inline-block;width:12px;height:12px;'
+                    f'border-radius:50%;background:{color};margin-right:6px;'
+                    f'vertical-align:middle;"></span>{label}</div>'
+                )
     legend_html = "".join(legend_items)
 
     html = f"""<!DOCTYPE html>
@@ -1830,6 +1850,18 @@ def _build_leaflet_html(center_lat, center_lng, zoom, markers, polylines, title)
 </html>"""
     return html
 
+def _cleanup_route_maps(output_dir, max_keep=2):
+    try:
+        files = [f for f in os.listdir(output_dir)
+                 if f.startswith("route_map_") and f.endswith(".html")]
+        if len(files) < 3:
+            return
+        files.sort(key=lambda f: os.path.getmtime(os.path.join(output_dir, f)))
+        for f in files[:-max_keep]:
+            os.remove(os.path.join(output_dir, f))
+    except OSError:
+        pass
+
 def generate_route_map(result, output_dir=None):
     park = result.get("park", "disneyland")
     park_key = "disneyland" if park in ("disneyland", "dl") else park
@@ -1842,6 +1874,7 @@ def generate_route_map(result, output_dir=None):
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data"
         )
     os.makedirs(output_dir, exist_ok=True)
+    _cleanup_route_maps(output_dir)
 
     park_name = PARK_NAMES.get(park_key, park_key)
     markers = []
@@ -1869,13 +1902,14 @@ def generate_route_map(result, output_dir=None):
         })
         coords_list.append((lat, lng))
 
-    # Add entrance marker
+    # Add entrance marker (non-numbered diamond, not a ride bubble)
     entrance_gps = PARK_ENTRANCE_GPS.get(park_key)
     if entrance_gps:
         markers.insert(0, {
             "lat": entrance_gps[0],
             "lng": entrance_gps[1],
             "color": "#000000",
+            "type": "entrance",
             "label": "Entrance",
             "popup": f"<b>{park_name} Entrance</b>",
             "legend": "Entrance",
@@ -1916,13 +1950,14 @@ def generate_multi_route_map(result, output_dir=None):
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data"
         )
     os.makedirs(output_dir, exist_ok=True)
+    _cleanup_route_maps(output_dir)
 
     markers = []
     coords_list = []
     park_colors = {}
     color_idx = 0
 
-    # Add entrance markers for each park
+    # Add entrance markers for each park (non-numbered diamond markers)
     for pk in parks:
         pk_key = "disneyland" if pk in ("disneyland", "dl") else pk
         entrance_gps = PARK_ENTRANCE_GPS.get(pk_key)
@@ -1932,6 +1967,7 @@ def generate_multi_route_map(result, output_dir=None):
                 "lat": entrance_gps[0],
                 "lng": entrance_gps[1],
                 "color": "#000000",
+                "type": "entrance",
                 "label": f"{pk_name} Entrance",
                 "popup": f"<b>{pk_name} Entrance</b>",
                 "legend": f"{pk_name} Entrance",
