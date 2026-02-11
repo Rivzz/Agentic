@@ -1,0 +1,14 @@
+#### Task 27: Walkway-based pathfinding for route map polylines
+- Added WALKWAY_NODES dict with ~65 Disneyland and ~30 DCA waypoint nodes at major intersections, pathway bends, and ride entrances
+- Added WALKWAY_EDGES defining adjacency between walkway nodes for both parks (bidirectional graph)
+- Added RIDE_TO_NODE mapping all 44 rides (27 DL + 17 DCA) to their nearest walkway node
+- Implemented _haversine() for GPS distance calculation between waypoints
+- Implemented _build_adjacency() to construct weighted adjacency dict from node/edge data
+- Implemented _astar_path() using A* with haversine heuristic for shortest walkable path between any two nodes
+- Implemented _get_walk_path() and _get_walk_path_from_entrance() returning GPS coordinate lists for ride-to-ride and entrance-to-ride paths
+- Updated generate_route_map() to use walkway pathfinding for all polylines (entrance-to-first-ride and ride-to-ride)
+- Updated generate_multi_route_map() to use walkway pathfinding for walk segments, including entrance-to-first-ride for first park and after park hops
+- All pathfinding includes fallback: if a ride has no node mapping or A* finds no path, falls back to straight-line polyline
+- Added 20 new unit tests (PF-01 through PF-20): A* correctness, graph connectivity, coordinate validation, HTML multi-point polylines, fallback behavior, data integrity checks
+- All 178 tests passing (158 existing + 20 new)
+- Mirrored all changes to init.sh embedded Python source

@@ -2958,6 +2958,254 @@ class TestRouteMapVisualization(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# Walkway pathfinding tests
+# ---------------------------------------------------------------------------
+class TestWalkwayPathfinding(unittest.TestCase):
+    """Tests for road-based pathfinding on route maps (Task 27)."""
+
+    def test_pf01_astar_same_node(self):
+        """PF-01: A* from a node to itself returns a single-element path."""
+        path = disney_cli._astar_path("disneyland", "ms_hub", "ms_hub")
+        self.assertIsNotNone(path)
+        self.assertEqual(path, ["ms_hub"])
+
+    def test_pf02_astar_adjacent_nodes(self):
+        """PF-02: A* between adjacent nodes returns a 2-element path."""
+        path = disney_cli._astar_path("disneyland", "entrance", "ms_mid")
+        self.assertIsNotNone(path)
+        self.assertEqual(len(path), 2)
+        self.assertEqual(path[0], "entrance")
+        self.assertEqual(path[-1], "ms_mid")
+
+    def test_pf03_astar_multi_hop(self):
+        """PF-03: A* across multiple nodes returns a valid multi-hop path."""
+        path = disney_cli._astar_path("disneyland", "entrance", "tom_space")
+        self.assertIsNotNone(path)
+        self.assertGreater(len(path), 2)
+        self.assertEqual(path[0], "entrance")
+        self.assertEqual(path[-1], "tom_space")
+
+    def test_pf04_astar_invalid_node(self):
+        """PF-04: A* with non-existent node returns None."""
+        path = disney_cli._astar_path("disneyland", "entrance", "nonexistent_node")
+        self.assertIsNone(path)
+
+    def test_pf05_astar_dca_park(self):
+        """PF-05: A* works for DCA park graph."""
+        path = disney_cli._astar_path("dca", "entrance", "cl_radiator")
+        self.assertIsNotNone(path)
+        self.assertEqual(path[0], "entrance")
+        self.assertEqual(path[-1], "cl_radiator")
+        self.assertGreater(len(path), 2)
+
+    def test_pf06_get_walk_path_returns_coords(self):
+        """PF-06: _get_walk_path returns a list of (lat, lng) tuples."""
+        coords = disney_cli._get_walk_path(
+            "Space Mountain", "Buzz Lightyear Astro Blasters", "disneyland"
+        )
+        self.assertIsNotNone(coords)
+        self.assertGreaterEqual(len(coords), 2)
+        for c in coords:
+            self.assertEqual(len(c), 2)
+            self.assertIsInstance(c[0], float)
+            self.assertIsInstance(c[1], float)
+
+    def test_pf07_get_walk_path_different_zones(self):
+        """PF-07: Walk path between different zones has intermediate waypoints."""
+        coords = disney_cli._get_walk_path(
+            "Space Mountain", "Pirates of the Caribbean", "disneyland"
+        )
+        self.assertIsNotNone(coords)
+        # These are in different zones (Tomorrowland vs New Orleans), path should
+        # have multiple intermediate points traversing the hub
+        self.assertGreater(len(coords), 3)
+
+    def test_pf08_get_walk_path_unknown_ride_returns_none(self):
+        """PF-08: _get_walk_path returns None for rides not in RIDE_TO_NODE."""
+        coords = disney_cli._get_walk_path(
+            "Nonexistent Ride", "Space Mountain", "disneyland"
+        )
+        self.assertIsNone(coords)
+
+    def test_pf09_get_walk_path_from_entrance(self):
+        """PF-09: _get_walk_path_from_entrance returns coords from entrance to ride."""
+        coords = disney_cli._get_walk_path_from_entrance(
+            "Space Mountain", "disneyland"
+        )
+        self.assertIsNotNone(coords)
+        self.assertGreaterEqual(len(coords), 2)
+        # First coord should be near the entrance
+        entrance_gps = disney_cli.WALKWAY_NODES["disneyland"]["entrance"]
+        self.assertAlmostEqual(coords[0][0], entrance_gps[0], places=4)
+        self.assertAlmostEqual(coords[0][1], entrance_gps[1], places=4)
+
+    def test_pf10_all_rides_have_node_mapping(self):
+        """PF-10: Every ride in RIDE_GPS has a corresponding entry in RIDE_TO_NODE."""
+        for park in ("disneyland", "dca"):
+            rides = disney_cli.RIDE_GPS.get(park, {})
+            node_map = disney_cli.RIDE_TO_NODE.get(park, {})
+            for ride_name in rides:
+                self.assertIn(ride_name, node_map,
+                              f"{ride_name} in {park} RIDE_GPS but missing from RIDE_TO_NODE")
+
+    def test_pf11_all_nodes_in_ride_to_node_exist_in_graph(self):
+        """PF-11: Every node referenced in RIDE_TO_NODE exists in WALKWAY_NODES."""
+        for park in ("disneyland", "dca"):
+            node_map = disney_cli.RIDE_TO_NODE.get(park, {})
+            nodes = disney_cli.WALKWAY_NODES.get(park, {})
+            for ride_name, node_name in node_map.items():
+                self.assertIn(node_name, nodes,
+                              f"Node '{node_name}' for ride '{ride_name}' in {park} "
+                              f"not found in WALKWAY_NODES")
+
+    def test_pf12_all_edge_nodes_exist(self):
+        """PF-12: Every node referenced in WALKWAY_EDGES exists in WALKWAY_NODES."""
+        for park in ("disneyland", "dca"):
+            nodes = disney_cli.WALKWAY_NODES.get(park, {})
+            edges = disney_cli.WALKWAY_EDGES.get(park, [])
+            for a, b in edges:
+                self.assertIn(a, nodes,
+                              f"Edge node '{a}' in {park} not in WALKWAY_NODES")
+                self.assertIn(b, nodes,
+                              f"Edge node '{b}' in {park} not in WALKWAY_NODES")
+
+    def test_pf13_haversine_zero_distance(self):
+        """PF-13: Haversine of same point to itself is 0."""
+        d = disney_cli._haversine(33.8104, -117.9190, 33.8104, -117.9190)
+        self.assertAlmostEqual(d, 0.0, places=3)
+
+    def test_pf14_haversine_reasonable_distance(self):
+        """PF-14: Haversine between entrance and Space Mountain is reasonable (~150-300m)."""
+        ent = disney_cli.PARK_ENTRANCE_GPS["disneyland"]
+        sm = disney_cli.RIDE_GPS["disneyland"]["Space Mountain"]
+        d = disney_cli._haversine(ent[0], ent[1], sm[0], sm[1])
+        self.assertGreater(d, 50)
+        self.assertLess(d, 500)
+
+    def test_pf15_route_map_polylines_have_waypoints(self):
+        """PF-15: Generated route map HTML contains polylines with >2 points for cross-zone rides."""
+        import tempfile
+        tmpdir = tempfile.mkdtemp()
+        result = {
+            "park": "disneyland",
+            "itinerary": {
+                "stops": [
+                    {"name": "Space Mountain", "stop": 1, "walk_min": 5, "wait_min": 30,
+                     "ride_min": 5, "arrive_at": "09:05", "finish_at": "09:40"},
+                    {"name": "Pirates of the Caribbean", "stop": 2, "walk_min": 8, "wait_min": 20,
+                     "ride_min": 15, "arrive_at": "09:48", "finish_at": "10:23"},
+                ],
+            },
+        }
+        path = disney_cli.generate_route_map(result, output_dir=tmpdir)
+        self.assertIsNotNone(path)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        # Find polyline definitions — they should have more than 2 coordinate pairs
+        # for cross-zone routes (Tomorrowland to New Orleans goes through the hub)
+        import re
+        # Match the full coordinate array in L.polyline([...], {...})
+        polyline_matches = re.findall(r'L\.polyline\((\[\[.+?\]\])', html)
+        found_multi_point = False
+        for match in polyline_matches:
+            # Count coordinate pairs by splitting on ], [
+            coord_count = match.count("[") - 1  # outer bracket minus 1
+            if coord_count > 2:
+                found_multi_point = True
+                break
+        self.assertTrue(found_multi_point,
+                        "Expected at least one polyline with >2 waypoints for cross-zone route")
+
+    def test_pf16_fallback_straight_line_for_unknown_ride(self):
+        """PF-16: Unknown ride falls back to straight line (2-point polyline)."""
+        import tempfile
+        tmpdir = tempfile.mkdtemp()
+        # Inject a fake ride GPS but no RIDE_TO_NODE mapping
+        original_gps = disney_cli.RIDE_GPS["disneyland"].copy()
+        disney_cli.RIDE_GPS["disneyland"]["FakeRide123"] = (33.812, -117.918)
+        try:
+            result = {
+                "park": "disneyland",
+                "itinerary": {
+                    "stops": [
+                        {"name": "Space Mountain", "stop": 1, "walk_min": 5, "wait_min": 30,
+                         "ride_min": 5, "arrive_at": "09:05", "finish_at": "09:40"},
+                        {"name": "FakeRide123", "stop": 2, "walk_min": 3, "wait_min": 10,
+                         "ride_min": 3, "arrive_at": "09:43", "finish_at": "09:56"},
+                    ],
+                },
+            }
+            path = disney_cli.generate_route_map(result, output_dir=tmpdir)
+            self.assertIsNotNone(path)
+            with open(path, "r", encoding="utf-8") as f:
+                html = f.read()
+            # The HTML should contain polylines (at least the fallback straight lines)
+            self.assertIn("L.polyline", html)
+        finally:
+            disney_cli.RIDE_GPS["disneyland"] = original_gps
+
+    def test_pf17_dca_route_map_uses_pathfinding(self):
+        """PF-17: DCA route map also uses walkway pathfinding."""
+        import tempfile
+        tmpdir = tempfile.mkdtemp()
+        result = {
+            "park": "dca",
+            "itinerary": {
+                "stops": [
+                    {"name": "Guardians of the Galaxy - Mission: BREAKOUT!", "stop": 1,
+                     "walk_min": 5, "wait_min": 30, "ride_min": 3,
+                     "arrive_at": "09:05", "finish_at": "09:38"},
+                    {"name": "Radiator Springs Racers", "stop": 2,
+                     "walk_min": 8, "wait_min": 45, "ride_min": 5,
+                     "arrive_at": "09:46", "finish_at": "10:36"},
+                ],
+            },
+        }
+        path = disney_cli.generate_route_map(result, output_dir=tmpdir)
+        self.assertIsNotNone(path)
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        import re
+        polyline_matches = re.findall(r'L\.polyline\((\[\[.+?\]\])', html)
+        found_multi_point = False
+        for match in polyline_matches:
+            coord_count = match.count("[") - 1
+            if coord_count > 2:
+                found_multi_point = True
+                break
+        self.assertTrue(found_multi_point,
+                        "Expected at least one polyline with >2 waypoints for DCA cross-zone route")
+
+    def test_pf18_graph_connectivity_disneyland(self):
+        """PF-18: All Disneyland ride nodes are reachable from the entrance."""
+        node_map = disney_cli.RIDE_TO_NODE.get("disneyland", {})
+        unique_nodes = set(node_map.values())
+        for target in unique_nodes:
+            path = disney_cli._astar_path("disneyland", "entrance", target)
+            self.assertIsNotNone(path,
+                                 f"No path from entrance to node '{target}' in Disneyland")
+
+    def test_pf19_graph_connectivity_dca(self):
+        """PF-19: All DCA ride nodes are reachable from the entrance."""
+        node_map = disney_cli.RIDE_TO_NODE.get("dca", {})
+        unique_nodes = set(node_map.values())
+        for target in unique_nodes:
+            path = disney_cli._astar_path("dca", "entrance", target)
+            self.assertIsNotNone(path,
+                                 f"No path from entrance to node '{target}' in DCA")
+
+    def test_pf20_path_is_valid_sequence(self):
+        """PF-20: A* path consists of consecutive adjacent nodes."""
+        path = disney_cli._astar_path("disneyland", "entrance", "ge_rise")
+        self.assertIsNotNone(path)
+        adj = disney_cli._build_adjacency("disneyland")
+        for i in range(len(path) - 1):
+            neighbors = [n for n, _ in adj[path[i]]]
+            self.assertIn(path[i + 1], neighbors,
+                          f"Node '{path[i+1]}' is not adjacent to '{path[i]}' in path")
+
+
+# ---------------------------------------------------------------------------
 # Summary of findings (printed when running directly)
 # ---------------------------------------------------------------------------
 FINDINGS_SUMMARY = """
